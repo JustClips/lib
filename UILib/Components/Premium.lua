@@ -56,7 +56,6 @@ function Premium.Lock(window, element)
 		ZIndex = 21,
 		Parent = overlay,
 		Create.new("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create.new("UIStroke", { Color = colors.Accent, Transparency = 0.5, Thickness = 1 }),
 		Create.Padding(6, 7),
 		list,
 	})
