@@ -7,6 +7,7 @@ local Create = import("Util/Create")
 local Slider = import("Elements/Slider")
 local Dropdown = import("Elements/Dropdown")
 local Input = import("Elements/Input")
+local Object = import("Util/Object")
 
 local function variant(element, overrides)
 	return {
@@ -36,12 +37,11 @@ local Elements = {
 }
 
 local Group = {}
-Group.__index = Group
 
 function Group.new(column, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local pad = sizes.GroupPad
-	local self = setmetatable({ Name = options.Name, Elements = {}, Collapsed = false, _token = 0 }, Group)
+	local self = Object({ Name = options.Name, Elements = {}, Collapsed = false, _token = 0 }, Group)
 
 	self.Frame = Create.new("Frame", {
 		Name = "Group_" .. options.Name,

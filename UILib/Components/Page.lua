@@ -3,9 +3,9 @@ local Theme = import("Theme")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Group = import("Components/Group")
+local Object = import("Util/Object")
 
 local Page = {}
-Page.__index = Page
 
 local function column(name, x, parent)
 	local sizes = Theme.Sizes
@@ -24,7 +24,7 @@ end
 function Page.new(options)
 	local sizes = Theme.Sizes
 	local padX, padY = sizes.ContentPadX, sizes.EdgePadY
-	local self = setmetatable({ Name = options.Name, Groups = {}, _counts = { Left = 0, Right = 0 } }, Page)
+	local self = Object({ Name = options.Name, Groups = {}, _counts = { Left = 0, Right = 0 } }, Page)
 
 	self.Frame = Create.new("Frame", {
 		Name = "Page_" .. options.Name,

@@ -1,14 +1,14 @@
 local import = ...
 local Theme = import("Theme")
 local Create = import("Util/Create")
+local Object = import("Util/Object")
 
 local SLOT = 1000
 
 local Section = {}
-Section.__index = Section
 
 function Section.new(sidebar, options, order)
-	local self = setmetatable({ Sidebar = sidebar, Name = options.Name, Order = order, _pageCount = 0 }, Section)
+	local self = Object({ Sidebar = sidebar, Name = options.Name, Order = order, _pageCount = 0 }, Section)
 
 	self.Label = Create.new("TextLabel", {
 		Name = "Section_" .. options.Name,

@@ -6,7 +6,7 @@ local TweenService = game:GetService("TweenService")
 local Motion = { Enabled = true }
 
 local TWEENABLE = { number = true, Color3 = true, UDim = true, UDim2 = true, Vector2 = true }
-local playing = setmetatable({}, { __mode = "k" })
+local playing = {}
 
 local function cancel(instance, props)
 	local active = playing[instance]
@@ -42,11 +42,24 @@ function Motion.Apply(instance, props, animate, duration, style)
 	if goals then
 		local info = TweenInfo.new(duration or Theme.Motion.Duration, style or Theme.Motion.Style, Enum.EasingDirection.Out)
 		local tween = TweenService:Create(instance, info, goals)
-		local active = playing[instance] or {}
-		playing[instance] = active
+		local active = playing[instance]
+		if not active then
+			active = {}
+			playing[instance] = active
+		end
 		for prop in goals do
 			active[prop] = tween
 		end
+		tween.Completed:Connect(function()
+			for prop, other in active do
+				if other == tween then
+					active[prop] = nil
+				end
+			end
+			if next(active) == nil and playing[instance] == active then
+				playing[instance] = nil
+			end
+		end)
 		tween:Play()
 	end
 end

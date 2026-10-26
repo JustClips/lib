@@ -3,9 +3,9 @@ local Theme = import("Theme")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Backend = import("Key/Backend")
+local Object = import("Util/Object")
 
 local Gate = {}
-Gate.__index = Gate
 
 local BAD = Color3.fromRGB(255, 160, 160)
 local WARN = Color3.fromRGB(255, 188, 120)
@@ -39,7 +39,7 @@ function Gate.new(window, options, library)
 		error("UILib: the key system needs a ScriptId or ProjectId", 0)
 	end
 
-	local self = setmetatable({
+	local self = Object({
 		Window = window,
 		Library = library,
 		Mode = mode,

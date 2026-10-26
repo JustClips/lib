@@ -3,6 +3,7 @@ local Theme = import("Theme")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Parts = import("Util/Parts")
+local Object = import("Util/Object")
 
 local UserInputService = game:GetService("UserInputService")
 
@@ -10,7 +11,6 @@ local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.To
 local MOVE = { [Enum.UserInputType.MouseMovement] = true, [Enum.UserInputType.Touch] = true }
 
 local ColorPicker = {}
-ColorPicker.__index = ColorPicker
 
 local function hueSequence()
 	local points = {}
@@ -37,7 +37,7 @@ end
 function ColorPicker.new(group, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local pad, radius = sizes.PickerPad, sizes.PickerRadius
-	local self = setmetatable({ Name = options.Name, Opened = false, _token = 0 }, ColorPicker)
+	local self = Object({ Name = options.Name, Opened = false, _token = 0 }, ColorPicker)
 
 	self.Frame = Create.new("Frame", {
 		Name = "ColorPicker_" .. options.Name,

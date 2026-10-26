@@ -3,13 +3,13 @@ local Theme = import("Theme")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Section = import("Components/Section")
+local Object = import("Util/Object")
 
 local Sidebar = {}
-Sidebar.__index = Sidebar
 
 function Sidebar.new(window)
 	local sizes = Theme.Sizes
-	local self = setmetatable({ Window = window, Sections = {}, _autoOrder = 0 }, Sidebar)
+	local self = Object({ Window = window, Sections = {}, _autoOrder = 0 }, Sidebar)
 
 	local top = sizes.HeaderHeight + 1
 	self.Frame = Create.new("Frame", {

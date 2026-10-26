@@ -3,13 +3,13 @@ local Theme = import("Theme")
 local Icons = import("Icons")
 local Motion = import("Motion")
 local Create = import("Util/Create")
+local Object = import("Util/Object")
 
 local PageButton = {}
-PageButton.__index = PageButton
 
 function PageButton.new(options, layoutOrder)
 	local sizes, colors = Theme.Sizes, Theme.Colors
-	local self = setmetatable({ Selected = false, Hovered = false }, PageButton)
+	local self = Object({ Selected = false, Hovered = false }, PageButton)
 
 	self.Frame = Create.new("TextButton", {
 		Name = "Page_" .. options.Name,

@@ -12,7 +12,7 @@ local TweenService = game:GetService("TweenService")
 
 Parts.Touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 
-local marquees = setmetatable({}, { __mode = "k" })
+local marquees = {}
 
 function Parts.ClipLabel(label)
 	local clip = Create.new("Frame", {
@@ -30,6 +30,16 @@ function Parts.ClipLabel(label)
 	label.Size = UDim2.fromScale(1, 1)
 	label.Parent = clip
 	marquees[label] = { Clip = clip, Token = 0 }
+	label.Destroying:Connect(function()
+		local state = marquees[label]
+		if state then
+			state.Token += 1
+			for _, tween in state.Tweens or {} do
+				tween:Cancel()
+			end
+			marquees[label] = nil
+		end
+	end)
 	return clip
 end
 

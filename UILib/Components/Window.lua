@@ -11,6 +11,7 @@ local Search = import("Components/Search")
 local Gate = import("Key/Gate")
 local Config = import("Components/Config")
 local Settings = import("Components/Settings")
+local Object = import("Util/Object")
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -19,12 +20,11 @@ local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.To
 local MOVE = { [Enum.UserInputType.MouseMovement] = true, [Enum.UserInputType.Touch] = true }
 
 local Window = {}
-Window.__index = Window
 
 function Window.new(options, library)
 	options = options or {}
 	local sizes, colors = Theme.Sizes, Theme.Colors
-	local self = setmetatable({
+	local self = Object({
 		Pages = {},
 		SelectedPage = nil,
 		Destroyed = false,

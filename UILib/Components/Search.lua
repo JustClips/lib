@@ -3,13 +3,13 @@ local Theme = import("Theme")
 local Icons = import("Icons")
 local Motion = import("Motion")
 local Create = import("Util/Create")
+local Object = import("Util/Object")
 
 local UserInputService = game:GetService("UserInputService")
 
 local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.Touch] = true }
 
 local Search = {}
-Search.__index = Search
 
 local function matches(text, query)
 	return string.find(string.lower(tostring(text)), query, 1, true) ~= nil
@@ -22,7 +22,7 @@ end
 
 function Search.new(window)
 	local sizes, colors = Theme.Sizes, Theme.Colors
-	local self = setmetatable({ Window = window, _rows = {} }, Search)
+	local self = Object({ Window = window, _rows = {} }, Search)
 
 	self.Frame = Create.new("Frame", {
 		Name = "Search",

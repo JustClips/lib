@@ -3,13 +3,13 @@ local Theme = import("Theme")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Parts = import("Util/Parts")
+local Object = import("Util/Object")
 
 local Input = {}
-Input.__index = Input
 
 function Input.new(group, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
-	local self = setmetatable({
+	local self = Object({
 		Name = options.Name,
 		Numeric = options.Numeric == true,
 		Live = options.Live == true,

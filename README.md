@@ -194,6 +194,7 @@ To add a module: create `UILib/Something.lua`, start it with
 
 - The window has sharp corners. Only the selected page highlight is rounded, and it slides between pages.
 - No CanvasGroup.
+- No metatables. Objects are plain tables; `Util/Object` copies a class's methods onto each new one.
 - Animations go through `Motion.lua`. Speed and easing live in `Theme.Motion`.
 
 ## Sealixo local example

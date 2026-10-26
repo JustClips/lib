@@ -3,6 +3,7 @@ local Theme = import("Theme")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Parts = import("Util/Parts")
+local Object = import("Util/Object")
 
 local UserInputService = game:GetService("UserInputService")
 
@@ -10,7 +11,6 @@ local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.To
 local MOVE = { [Enum.UserInputType.MouseMovement] = true, [Enum.UserInputType.Touch] = true }
 
 local Slider = {}
-Slider.__index = Slider
 
 local function decimalsOf(step)
 	local text = tostring(step)
@@ -21,7 +21,7 @@ end
 function Slider.new(group, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local trailing = Parts.Trailing(options.Accessory)
-	local self = setmetatable({
+	local self = Object({
 		Name = options.Name,
 		Min = options.Min or 0,
 		Max = options.Max or 100,

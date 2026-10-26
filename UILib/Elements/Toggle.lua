@@ -2,13 +2,13 @@ local import = ...
 local Theme = import("Theme")
 local Create = import("Util/Create")
 local Parts = import("Util/Parts")
+local Object = import("Util/Object")
 
 local Toggle = {}
-Toggle.__index = Toggle
 
 function Toggle.new(group, options, order)
 	local sizes = Theme.Sizes
-	local self = setmetatable({ Name = options.Name }, Toggle)
+	local self = Object({ Name = options.Name }, Toggle)
 
 	self.Frame = Create.new("TextButton", {
 		Name = "Toggle_" .. options.Name,

@@ -1,8 +1,8 @@
 local import = ...
 local Files = import("Util/Files")
+local Object = import("Util/Object")
 
 local Config = {}
-Config.__index = Config
 
 local AUTOLOAD = "autoload.txt"
 local AUTOSAVE = "autosave.json"
@@ -12,7 +12,7 @@ local GROUPS = "__groups"
 
 function Config.new(window, options)
 	local folder = options.ConfigFolder or ("UILib/configs/" .. Files.Clean(options.Title or "UILib"))
-	local self = setmetatable({ Window = window, Folder = folder, AutoSave = true, _token = 0 }, Config)
+	local self = Object({ Window = window, Folder = folder, AutoSave = true, _token = 0 }, Config)
 	local prefs = Files.ReadJson(folder .. "/" .. PREFS)
 	self.Prefs = if type(prefs) == "table" then prefs else {}
 	if self.Prefs.AutoSave == false then

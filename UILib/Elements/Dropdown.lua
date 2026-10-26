@@ -4,14 +4,14 @@ local Icons = import("Icons")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Parts = import("Util/Parts")
+local Object = import("Util/Object")
 
 local Dropdown = {}
-Dropdown.__index = Dropdown
 
 function Dropdown.new(group, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local trailing = Parts.Trailing(options.Accessory)
-	local self = setmetatable({
+	local self = Object({
 		Name = options.Name,
 		Multi = options.Multi == true,
 		Options = {},

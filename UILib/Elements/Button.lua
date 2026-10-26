@@ -2,13 +2,13 @@ local import = ...
 local Theme = import("Theme")
 local Create = import("Util/Create")
 local Parts = import("Util/Parts")
+local Object = import("Util/Object")
 
 local Button = {}
-Button.__index = Button
 
 function Button.new(group, options, order)
 	local sizes = Theme.Sizes
-	local self = setmetatable({ Name = options.Name, Callback = options.Callback }, Button)
+	local self = Object({ Name = options.Name, Callback = options.Callback }, Button)
 
 	self.Frame = Create.new("TextButton", {
 		Name = "Button_" .. options.Name,
