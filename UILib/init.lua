@@ -7,6 +7,7 @@ local UILib = {
 	Icons = import("Icons"),
 	Motion = import("Motion"),
 	Window = Window,
+	Premium = false,
 }
 
 local windows = {}
@@ -23,6 +24,10 @@ end
 
 function UILib:Notify(options, text, duration)
 	return Notifications.Notify(options, text, duration)
+end
+
+function UILib.IsPremium()
+	return UILib.Premium == true
 end
 
 function UILib:Destroy()

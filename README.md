@@ -191,6 +191,35 @@ To add an element: create `UILib/Elements/Name.lua` with `Name.new(group, option
 To add a module: create `UILib/Something.lua`, start it with
 `local import = ...`, and load other modules with `import("Theme")`.
 
+## Premium
+
+Premium works with the UnknownHub key system. When a key is checked, the server returns `keyType`; a `"premium"` key turns Premium on. Saved keys are re-checked with the server on every launch.
+
+```lua
+local Window = UILib:CreateWindow({
+	Title = "My Hub",
+	KeySystem = true,
+	ScriptId = "your-script-id",
+})
+
+Group:AddToggle({ Name = "Auto Farm+", Premium = true, Callback = function(on) end })
+
+if Window:IsPremium() then end
+if UILib.IsPremium() then end
+```
+
+| What | Behaviour |
+| --- | --- |
+| Key screen | A **★ Buy Premium** link at the top right copies the buy link |
+| Sidebar | A **Get Premium** row with a crown sits at the bottom. Tapping it reopens the key screen so someone with a free key can enter a premium one (**Back** returns to the UI). For premium users it reads **Premium** |
+| `Premium = true` on any control | Without Premium the control is dimmed with a **PREMIUM** badge, its callback never runs and it is left out of configs. Tapping it copies the buy link. It unlocks as soon as Premium turns on |
+| `PremiumLink` | Buy link. Defaults to `https://unknownhub.win/premium` when the UnknownHub key system is used. `false` hides every premium prompt |
+| `PremiumKeys = { ... }` | Extra keys that count as premium with a fixed `Key` (no server) |
+| `IsPremium` | `true`/`false`, or `function(result) return ... end` to decide yourself |
+| `OnBuyPremium = function(link) return true end` | Run your own buy action; return `true` to skip copying the link |
+| `PremiumButton = false` | Hide the sidebar row |
+| `Window:SetPremium(on)`, `Window:PromptPremium()` | Turn Premium on/off from code, or show the buy prompt |
+
 ## Rules
 
 - The window has sharp corners. Only the selected page highlight is rounded, and it slides between pages.

@@ -8,6 +8,7 @@ local Slider = import("Elements/Slider")
 local Dropdown = import("Elements/Dropdown")
 local Input = import("Elements/Input")
 local Object = import("Util/Object")
+local Premium = import("Components/Premium")
 
 local function variant(element, overrides)
 	return {
@@ -189,9 +190,13 @@ function Group:_add(kind, options)
 	element.SaveKey = options.SaveKey
 	element.Flag = options.Flag or options.SaveKey or table.concat({ if self.Page then self.Page.Name else "", self.Name, options.Name }, ".")
 	element.NoConfig = options.NoConfig == true or self.NoConfig == true
+	element.PremiumOnly = options.Premium == true
 	table.insert(self.Elements, element)
 
 	local window = self.Page and self.Page.Window
+	if element.PremiumOnly and window and not window.Premium then
+		Premium.Lock(window, element)
+	end
 	local config = window and window.Config
 	if config and not element.NoConfig and type(element.Get) == "function" then
 		local original = element.Callback
@@ -202,6 +207,14 @@ function Group:_add(kind, options)
 			end
 		end
 		config:Restore(element)
+	end
+	if element.PremiumOnly then
+		local inner = element.Callback
+		element.Callback = function(...)
+			if not element.Locked and inner then
+				inner(...)
+			end
+		end
 	end
 	return element
 end

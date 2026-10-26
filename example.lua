@@ -6,6 +6,8 @@ local Window = UILib:CreateWindow({
 	DefaultPage = "Home",
 	KeySystem = true,
 	Key = "blackbox",
+	PremiumKeys = { "blackbox-premium" },
+	PremiumLink = "https://unknownhub.win/premium",
 	GetKeyLink = "https://github.com/megafartCc/UILibrary",
 	OnClose = function()
 		print("UI closed")
@@ -103,6 +105,13 @@ Misc:AddInput({
 	end,
 })
 Misc:AddToggle({ Name = "Auto Respawn" })
+Misc:AddToggle({
+	Name = "Auto Farm+",
+	Premium = true,
+	Callback = function(on)
+		print("Auto Farm+", on)
+	end,
+})
 Misc:AddButton({
 	Name = "Rejoin",
 	Callback = function()

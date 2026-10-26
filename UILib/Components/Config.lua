@@ -32,7 +32,7 @@ function Config:Elements()
 	for _, page in self.Window.Pages do
 		for _, group in page.Groups do
 			for _, element in group.Elements do
-				if not element.NoConfig and element.Flag and type(element.Get) == "function" then
+				if not element.NoConfig and not element.Locked and element.Flag and type(element.Get) == "function" then
 					table.insert(list, element)
 				end
 			end
@@ -141,7 +141,7 @@ function Config:Apply(values)
 end
 
 function Config:Restore(element)
-	if self.AutoSave and element.SaveKey and not element.NoConfig then
+	if self.AutoSave and element.SaveKey and not element.NoConfig and not element.Locked then
 		applyEntry(element, self.Stored[element.SaveKey])
 	end
 end

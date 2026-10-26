@@ -131,6 +131,8 @@ return {
 		PageTitleHeight = 20,
 		PageDescHeight = 15,
 		PageHeadGap = 8,
+		PremiumBadgeHeight = 16,
+		PremiumIcon = 10,
 	},
 
 	Fonts = {
@@ -155,6 +157,7 @@ return {
 		Page = 14,
 		PageTitle = 17,
 		PageDesc = 11,
+		Premium = 9,
 		Footer = 11,
 		GroupTitle = 11,
 		Element = 12,

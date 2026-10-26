@@ -12,6 +12,8 @@ local Gate = import("Key/Gate")
 local Config = import("Components/Config")
 local Settings = import("Components/Settings")
 local Object = import("Util/Object")
+local Premium = import("Components/Premium")
+local Backend = import("Key/Backend")
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -194,8 +196,28 @@ function Window.new(options, library)
 		self:AddPage(pageOptions)
 	end
 
+	self.Premium = false
+	self.OnBuyPremium = options.OnBuyPremium
+	self._isPremium = options.IsPremium
+	self._library = library
+	if options.PremiumLink == false then
+		self.PremiumLink = ""
+	elseif type(options.PremiumLink) == "string" then
+		self.PremiumLink = options.PremiumLink
+	elseif options.ScriptId or options.ProjectId or options.UnknownHubKey or options.UnknownHubKeySystem then
+		self.PremiumLink = Backend.DEFAULT_PREMIUM_LINK
+	else
+		self.PremiumLink = ""
+	end
+	if self.PremiumLink ~= "" and options.PremiumButton ~= false then
+		Premium.BuildRow(self)
+	end
+
 	self.KeyVerified = true
 	self.Gate = Gate.new(self, options, library)
+	if not self.Gate then
+		self:_setPremium(nil)
+	end
 
 	local parent = options.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
 	local previous = parent:FindFirstChild(self.Gui.Name)
@@ -342,6 +364,36 @@ function Window:SelectPage(name)
 	end
 	self._userPicked = true
 	self:_show(name, true)
+end
+
+function Window:_setPremium(meta)
+	local premium = Backend.IsPremium(meta)
+	if type(self._isPremium) == "function" then
+		local ok, result = pcall(self._isPremium, meta)
+		if ok then
+			premium = result == true
+		end
+	elseif type(self._isPremium) == "boolean" then
+		premium = self._isPremium
+	end
+	self.Premium = premium
+	if self._library then
+		self._library.Premium = premium
+	end
+	Premium.Refresh(self)
+end
+
+function Window:IsPremium()
+	return self.Premium == true
+end
+
+function Window:SetPremium(on)
+	self._isPremium = on == true
+	self:_setPremium(nil)
+end
+
+function Window:PromptPremium()
+	Premium.Prompt(self)
 end
 
 function Window:OnClose(callback)

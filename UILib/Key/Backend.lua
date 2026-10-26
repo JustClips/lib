@@ -5,6 +5,7 @@ local Backend = {}
 
 Backend.DEFAULT_VERIFY_URL = "https://unknownhub.win/api/lua/key/verify"
 Backend.DEFAULT_KEY_LINK = "https://unknownhub.win/#get-key"
+Backend.DEFAULT_PREMIUM_LINK = "https://unknownhub.win/premium"
 
 local function trim(value)
 	return (string.gsub(tostring(value or ""), "^%s*(.-)%s*$", "%1"))
@@ -221,7 +222,19 @@ function Backend.Write(folder, tag, value)
 	end))
 end
 
+function Backend.IsPremium(meta)
+	if type(meta) ~= "table" then
+		return false
+	end
+	if meta.premium == true or meta.isPremium == true then
+		return true
+	end
+	local kind = string.lower(trim(meta.keyType or meta.key_type or meta.tier or ""))
+	return kind == "premium"
+end
+
 function Backend.Publish(library, key, meta)
+	local premium = Backend.IsPremium(meta)
 	local ticket, expiresAt, seconds = ticketFrom(meta)
 
 	local function update(store)
@@ -250,6 +263,7 @@ function Backend.Publish(library, key, meta)
 		if seconds ~= nil then
 			hub.ticketSecondsRemaining = seconds
 		end
+		hub.premium, hub.Premium, hub.keyType = premium, premium, if type(meta) == "table" then meta.keyType else nil
 		hub.getKey = function()
 			return key
 		end
@@ -270,6 +284,7 @@ function Backend.Publish(library, key, meta)
 
 	if library then
 		library.Key, library.key, library.UnknownHubKey = key, key, key
+		library.Premium = premium
 		if ticket ~= "" then
 			library.UnknownHubTicket = ticket
 		end

@@ -39,7 +39,16 @@ function Gate.new(window, options, library)
 		error("UILib: the key system needs a ScriptId or ProjectId", 0)
 	end
 
+	local premiumKeys = {}
+	for _, value in (if type(options.PremiumKeys) == "table" then options.PremiumKeys else { options.PremiumKey }) do
+		value = trim(value)
+		if value ~= "" then
+			premiumKeys[value] = true
+		end
+	end
+
 	local self = Object({
+		PremiumKeys = premiumKeys,
 		Window = window,
 		Library = library,
 		Mode = mode,
@@ -58,7 +67,8 @@ function Gate.new(window, options, library)
 		Busy = false,
 	}, Gate)
 
-	self:_build(options.GetKeyText or "Get Key")
+	self.GetKeyText = options.GetKeyText or "Get Key"
+	self:_build(self.GetKeyText)
 	self:_buildExpiry()
 
 	local saved = Backend.Read(self.Folder, self.Tag)
@@ -203,8 +213,38 @@ function Gate:_build(getKeyText)
 		CARD.Submit, CARD.SubmitHover, Theme.Colors.Accent, 0.35, Color3.new(1, 1, 1))
 
 	self.GetButton.Activated:Connect(function()
-		self:GetKey()
+		if self.Upgrading then
+			self:CancelUpgrade()
+		else
+			self:GetKey()
+		end
 	end)
+
+	if self.Window.PremiumLink ~= "" then
+		self.PremiumButton = Create.new("TextButton", {
+			Name = "BuyPremium",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -18, 0, 16),
+			Size = UDim2.fromOffset(110, 20),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold,
+			Text = "★ Buy Premium",
+			TextColor3 = Theme.Colors.Accent,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Selectable = false,
+			Parent = self.Card,
+		})
+		self.PremiumButton.MouseEnter:Connect(function()
+			Motion.Apply(self.PremiumButton, { TextColor3 = CARD.Text }, true)
+		end)
+		self.PremiumButton.MouseLeave:Connect(function()
+			Motion.Apply(self.PremiumButton, { TextColor3 = Theme.Colors.Accent }, true)
+		end)
+		self.PremiumButton.Activated:Connect(function()
+			self:BuyPremium()
+		end)
+	end
 	self.SubmitButton.Activated:Connect(function()
 		self:TryUnlock()
 	end)
@@ -284,9 +324,12 @@ function Gate:_validate(key)
 		return false, { code = "KEY_EMPTY", message = "Enter a key first." }
 	end
 	if self.DeveloperKey ~= "" and key == self.DeveloperKey then
-		return true, { code = "KEY_VALID", message = "Developer key valid." }
+		return true, { code = "KEY_VALID", message = "Developer key valid.", keyType = "premium" }
 	end
 	if self.Mode == "fixed" then
+		if self.PremiumKeys[key] then
+			return true, { code = "KEY_VALID", message = "Premium key valid.", keyType = "premium" }
+		end
 		if key == self.FixedKey then
 			return true, { code = "KEY_VALID", message = "Key valid." }
 		end
@@ -344,6 +387,12 @@ function Gate:_accept(key, meta, animate)
 	local remaining = Backend.KeySecondsRemaining(meta)
 	self.Deadline = if remaining then os.clock() + math.max(0, remaining) else nil
 	self.Meta = meta
+	self.Key = key
+	if self.Upgrading then
+		self.Upgrading = false
+		self.GetButton.Text = self.GetKeyText
+	end
+	self.Window:_setPremium(meta)
 	self:_unlock(animate)
 end
 
@@ -363,7 +412,47 @@ function Gate:GetKey()
 	end
 end
 
+function Gate:BuyPremium()
+	local link = self.Window.PremiumLink
+	if type(self.Window.OnBuyPremium) == "function" then
+		local ok, handled = pcall(self.Window.OnBuyPremium, link)
+		if ok and handled == true then
+			return
+		end
+	end
+	if Backend.CopyToClipboard(link) then
+		self:_status("Premium link copied. A premium key skips the free key.", Theme.Colors.Accent)
+	else
+		self:_status("Clipboard unavailable: " .. link, WARN)
+	end
+end
+
+function Gate:Upgrade()
+	if not self.Unlocked or self.Upgrading then
+		return
+	end
+	self.Upgrading = true
+	self.Input.Text = ""
+	self.GetButton.Text = "Back"
+	self:_lock(true)
+	self:_status("Enter your premium key, or tap Buy Premium.", Theme.Colors.Accent)
+end
+
+function Gate:CancelUpgrade()
+	if not self.Upgrading then
+		return
+	end
+	self.Upgrading = false
+	self.GetButton.Text = self.GetKeyText
+	self.Input.Text = self.Key or ""
+	self:_unlock(true)
+end
+
 function Gate:Expire()
+	if self.Upgrading then
+		self.Upgrading = false
+		self.GetButton.Text = self.GetKeyText
+	end
 	self.Deadline = nil
 	self.Input.Text = ""
 	self:_status("Key expired. Get a new one and retry.", WARN)
