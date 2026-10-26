@@ -21,11 +21,11 @@ function Premium.Prompt(window)
 		end
 	end
 	if link == "" then
-		Notifications.Notify({ Title = "Premium", Text = "This feature needs Premium.", Type = "Warning", Duration = 3 })
+		Notifications.Notify({ Title = "Premium feature", Text = "Buy Premium to unlock it.", Type = "Warning", Duration = 3 })
 	elseif Backend.CopyToClipboard(link) then
-		Notifications.Notify({ Title = "Premium", Text = "Buy link copied. Premium keys unlock everything.", Type = "Info", Duration = 4 })
+		Notifications.Notify({ Title = "Premium feature", Text = "Link copied. Buy Premium to unlock it.", Type = "Info", Duration = 4 })
 	else
-		Notifications.Notify({ Title = "Premium", Text = link, Type = "Info", Duration = 6 })
+		Notifications.Notify({ Title = "Premium feature", Text = "Buy Premium at " .. link, Type = "Info", Duration = 6 })
 	end
 end
 
@@ -124,7 +124,7 @@ end
 function Premium.PaintRow(window, animate)
 	local row, colors = window.PremiumRow, Theme.Colors
 	local active = window.Premium
-	row.Label.Text = if active then "Premium" else "Get Premium"
+	row.Label.Text = if active then "Premium ✓" else "Get Premium"
 	local color = if active then colors.Accent elseif row.Hovered then colors.Text else colors.Accent
 	Motion.Apply(row.Frame, { BackgroundTransparency = if row.Hovered and not active then 0 else 1 }, animate)
 	Motion.Apply(row.Label, { TextColor3 = color }, animate)

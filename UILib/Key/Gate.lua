@@ -211,6 +211,15 @@ function Gate:_build(getKeyText)
 		CARD.GetButton, CARD.GetButtonHover, CARD.Line, 0.4, CARD.Text)
 	self.SubmitButton = button("SubmitKeyButton", self.SubmitText, 1, UDim2.new(1, -18, 1, -50),
 		CARD.Submit, CARD.SubmitHover, Theme.Colors.Accent, 0.35, Color3.new(1, 1, 1))
+	if self.Window.PremiumLink ~= "" then
+		self.PremiumButton = button("BuyPremiumButton", "Buy Premium", 0.5, UDim2.new(0.5, 0, 1, -50),
+			CARD.GetButton, CARD.GetButtonHover, Theme.Colors.Accent, 0.55, Theme.Colors.Accent)
+		local third = UDim2.new(1 / 3, -52 / 3, 0, 30)
+		self.GetButton.Size, self.PremiumButton.Size, self.SubmitButton.Size = third, third, third
+		self.PremiumButton.Activated:Connect(function()
+			self:BuyPremium()
+		end)
+	end
 
 	self.GetButton.Activated:Connect(function()
 		if self.Upgrading then
@@ -220,31 +229,6 @@ function Gate:_build(getKeyText)
 		end
 	end)
 
-	if self.Window.PremiumLink ~= "" then
-		self.PremiumButton = Create.new("TextButton", {
-			Name = "BuyPremium",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -18, 0, 16),
-			Size = UDim2.fromOffset(110, 20),
-			BackgroundTransparency = 1,
-			Font = Enum.Font.GothamBold,
-			Text = "★ Buy Premium",
-			TextColor3 = Theme.Colors.Accent,
-			TextSize = 11,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Selectable = false,
-			Parent = self.Card,
-		})
-		self.PremiumButton.MouseEnter:Connect(function()
-			Motion.Apply(self.PremiumButton, { TextColor3 = CARD.Text }, true)
-		end)
-		self.PremiumButton.MouseLeave:Connect(function()
-			Motion.Apply(self.PremiumButton, { TextColor3 = Theme.Colors.Accent }, true)
-		end)
-		self.PremiumButton.Activated:Connect(function()
-			self:BuyPremium()
-		end)
-	end
 	self.SubmitButton.Activated:Connect(function()
 		self:TryUnlock()
 	end)

@@ -210,9 +210,9 @@ if UILib.IsPremium() then end
 
 | What | Behaviour |
 | --- | --- |
-| Key screen | A **★ Buy Premium** link at the top right copies the buy link |
-| Sidebar | A **Get Premium** row with a crown sits at the bottom. Tapping it reopens the key screen so someone with a free key can enter a premium one (**Back** returns to the UI). For premium users it reads **Premium** |
-| `Premium = true` on any control | Without Premium the control is dimmed with a **PREMIUM** badge, its callback never runs and it is left out of configs. Tapping it copies the buy link. It unlocks as soon as Premium turns on |
+| Key screen | A **Buy Premium** button sits between **Get Key** and **Unlock** and copies the buy link |
+| Sidebar | A **Get Premium** row with a crown sits at the bottom. Tapping it reopens the key screen so someone with a free key can enter a premium one (**Back** returns to the UI). For premium users it reads **Premium ✓** |
+| `Premium = true` on any control | Without Premium the control is dimmed with a **PREMIUM** badge, its callback never runs and it is left out of configs. Tapping it copies the buy link and shows "Premium feature, link copied". It unlocks as soon as Premium turns on |
 | `PremiumLink` | Buy link. Defaults to `https://unknownhub.win/premium` when the UnknownHub key system is used. `false` hides every premium prompt |
 | `PremiumKeys = { ... }` | Extra keys that count as premium with a fixed `Key` (no server) |
 | `IsPremium` | `true`/`false`, or `function(result) return ... end` to decide yourself |
