@@ -227,7 +227,7 @@ function Config:Save(name)
 	return true, name
 end
 
-function Config:Load(name)
+function Config:Load(name, instant)
 	name = Files.Clean(name)
 	if name == "" then
 		return false, "Pick a config first."
@@ -237,7 +237,7 @@ function Config:Load(name)
 		return false, "Couldn't read config \"" .. name .. "\"."
 	end
 	local applied = self:Apply(data.Values)
-	self:ApplyGroups(data.Groups, true)
+	self:ApplyGroups(data.Groups, not instant)
 	return true, applied
 end
 

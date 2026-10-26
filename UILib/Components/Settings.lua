@@ -183,7 +183,7 @@ function Settings.Build(window, options)
 				notify("Autoload on", "Saved your settings as \"" .. autoName .. "\"", "Info")
 				return
 			end
-			local ok, result = config:Load(autoName)
+			local ok, result = config:Load(autoName, true)
 			if ok then
 				notify("Config loaded", autoName .. " (autoload)", "Success")
 			else

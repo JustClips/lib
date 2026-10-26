@@ -142,7 +142,9 @@ function Group:SetCollapsed(collapsed, animate, silent)
 		animate = true
 	end
 	collapsed = collapsed == true
-	local changed = collapsed ~= self.Collapsed
+	if collapsed == self.Collapsed then
+		return
+	end
 	self.Collapsed = collapsed
 	self._token += 1
 	local token = self._token
@@ -169,7 +171,7 @@ function Group:SetCollapsed(collapsed, animate, silent)
 	Motion.Apply(self.Chevron, { Rotation = if collapsed then 180 else 0 }, animate)
 	Motion.Apply(self.Line, { BackgroundTransparency = if collapsed then 1 else 0 }, animate)
 
-	local config = not silent and changed and self.Page and self.Page.Window and self.Page.Window.Config
+	local config = not silent and self.Page and self.Page.Window and self.Page.Window.Config
 	if config then
 		config:QueueAutosave()
 	end
