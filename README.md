@@ -53,7 +53,8 @@ See `example.lua` for a full example.
 | `Window:OnClose(fn)` | Runs `fn` when the window closes; stop your loops here |
 | `Window:SetTitle(text)` | Renames the window |
 | `Window:AddSection(name)` or `Window:AddSection({ Name, Order })` | Adds a section label, or returns the existing one with that name |
-| `Section:AddPage({ Name, Icon, Order })` | Adds a page to a section |
+| `Section:AddPage({ Name, Icon, Order, Description, Title })` | Adds a page to a section |
+| Page title | Each page shows its name as a title at the top of its content, with `Description` as a smaller grey line under it (optional). `page:SetTitle(text)` / `page:SetDescription(text)` change them. `Title = "Other text"` shows different text, `Title = false` hides it for one page, `PageTitles = false` in `CreateWindow` hides it everywhere |
 | `Window:AddPage({ Name, Icon, Section, Order })` | Adds a page, making the section if needed |
 | `Window:SelectPage(name)` | Shows a page. Pages added later won't take over the selection |
 | `Window:GetPage(name)` | Returns a page |

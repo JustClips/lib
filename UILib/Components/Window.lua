@@ -29,6 +29,7 @@ function Window.new(options, library)
 		SelectedPage = nil,
 		Destroyed = false,
 		_defaultPage = options.DefaultPage,
+		_pageTitles = options.PageTitles ~= false,
 		_userPicked = false,
 		_onClose = {},
 	}, Window)
@@ -534,6 +535,10 @@ function Window:_addPage(options, layoutOrder)
 		return self.Pages[name]
 	end
 
+	if not self._pageTitles and options.Title == nil then
+		options = table.clone(options)
+		options.Title = false
+	end
 	local page = Page.new(options)
 	page.Window = self
 	page.LayoutOrder = layoutOrder

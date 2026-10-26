@@ -128,6 +128,9 @@ return {
 		ToggleButton = 44,
 		ToggleIcon = 20,
 		ToggleTop = 110,
+		PageTitleHeight = 20,
+		PageDescHeight = 15,
+		PageHeadGap = 8,
 	},
 
 	Fonts = {
@@ -136,6 +139,8 @@ return {
 		SectionLabel = Font.new(FONT, Enum.FontWeight.SemiBold),
 		Page = Font.new(FONT, Enum.FontWeight.Medium),
 		PageSelected = Font.new(FONT, Enum.FontWeight.SemiBold),
+		PageTitle = Font.new(FONT, Enum.FontWeight.Bold),
+		PageDesc = Font.new(FONT, Enum.FontWeight.Medium),
 		GroupTitle = Font.new(FONT, Enum.FontWeight.Bold),
 		Element = Font.new(FONT, Enum.FontWeight.Medium),
 		Value = Font.new(FONT, Enum.FontWeight.SemiBold),
@@ -148,6 +153,8 @@ return {
 		Title = 16,
 		SectionLabel = 11,
 		Page = 14,
+		PageTitle = 17,
+		PageDesc = 11,
 		Footer = 11,
 		GroupTitle = 11,
 		Element = 12,

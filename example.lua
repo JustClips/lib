@@ -15,8 +15,8 @@ local Window = UILib:CreateWindow({
 UILib:Notify({ Title = "Key accepted", Text = "Welcome, key " .. UILib.GetKey(), Duration = 3, Type = "Success" })
 
 local Main = Window:AddSection({ Name = "Main", Order = 1 })
-local Home = Main:AddPage({ Name = "Home", Icon = "home", Order = 1 })
-Main:AddPage({ Name = "Play", Icon = "play", Order = 2 })
+local Home = Main:AddPage({ Name = "Home", Icon = "home", Order = 1, Description = "Aimbot, visuals and world" })
+Main:AddPage({ Name = "Play", Icon = "play", Order = 2, Description = "Movement and gameplay" })
 
 local Items = Window:AddSection({ Name = "Items", Order = 2 })
 Items:AddPage({ Name = "Shop", Icon = "shopping-bag" })

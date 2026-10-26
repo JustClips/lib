@@ -12,7 +12,11 @@ function Settings.Build(window, options)
 	local syncing = false
 
 	local section = window:AddSection({ Name = "Settings", Order = 100000, ShowLabel = false })
-	local page = section:AddPage({ Name = options.SettingsName or "Settings", Icon = "settings" })
+	local page = section:AddPage({
+		Name = options.SettingsName or "Settings",
+		Icon = "settings",
+		Description = "Configs and interface",
+	})
 
 	local configs = page:AddGroup({ Name = "CONFIGS", Side = "Left" })
 	configs.NoConfig = true

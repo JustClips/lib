@@ -45,7 +45,71 @@ function Page.new(options)
 		Right = column("Right", 0.5, self.Body),
 	}
 
+	if options.Title ~= false then
+		self:_buildHead(options)
+	end
 	return self
+end
+
+function Page:_buildHead(options)
+	local sizes, colors = Theme.Sizes, Theme.Colors
+	self.Head = Create.new("Frame", {
+		Name = "Head",
+		Size = UDim2.new(1, 0, 0, 0),
+		BackgroundTransparency = 1,
+		Parent = self.Body,
+	})
+	self.TitleLabel = Create.new("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(1, 0),
+		Size = UDim2.new(1, -2, 0, sizes.PageTitleHeight),
+		FontFace = Theme.Fonts.PageTitle,
+		Text = if type(options.Title) == "string" then options.Title else options.Name,
+		TextSize = Theme.TextSizes.PageTitle,
+		TextColor3 = colors.Text,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = self.Head,
+	})
+	self.DescriptionLabel = Create.new("TextLabel", {
+		Name = "Description",
+		Position = UDim2.fromOffset(1, sizes.PageTitleHeight),
+		Size = UDim2.new(1, -2, 0, sizes.PageDescHeight),
+		FontFace = Theme.Fonts.PageDesc,
+		Text = "",
+		TextSize = Theme.TextSizes.PageDesc,
+		TextColor3 = colors.Muted,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = self.Head,
+	})
+	self:SetDescription(options.Description)
+end
+
+function Page:_layoutHead()
+	local sizes = Theme.Sizes
+	local height = 0
+	if self.Head then
+		height = sizes.PageTitleHeight + (if self.DescriptionLabel.Visible then sizes.PageDescHeight else 0) + sizes.PageHeadGap
+		self.Head.Size = UDim2.new(1, 0, 0, height)
+	end
+	for side, frame in self.Columns do
+		frame.Position = UDim2.new(if side == "Left" then 0 else 0.5, if side == "Left" then 0 else sizes.ColumnGap / 2, 0, height)
+	end
+end
+
+function Page:SetTitle(text)
+	if self.TitleLabel then
+		self.TitleLabel.Text = text
+	end
+end
+
+function Page:SetDescription(text)
+	if not self.DescriptionLabel then
+		return
+	end
+	local has = type(text) == "string" and text ~= ""
+	self.DescriptionLabel.Text = if has then text else ""
+	self.DescriptionLabel.Visible = has
+	self:_layoutHead()
 end
 
 function Page:AddGroup(options)
