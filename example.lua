@@ -14,11 +14,16 @@ local Window = UILib:CreateWindow({
 	end,
 })
 
-UILib:Notify({ Title = "Key accepted", Text = "Welcome, key " .. UILib.GetKey(), Duration = 3, Type = "Success" })
+UILib:Notify({
+	Title = "Key accepted",
+	Text = if Window:IsPremium() then "Premium unlocked, enjoy everything" else "Free key. Use blackbox-premium to try Premium",
+	Duration = 4,
+	Type = if Window:IsPremium() then "Success" else "Info",
+})
 
 local Main = Window:AddSection({ Name = "Main", Order = 1 })
 local Home = Main:AddPage({ Name = "Home", Icon = "home", Order = 1, Description = "Aimbot, visuals and world" })
-Main:AddPage({ Name = "Play", Icon = "play", Order = 2, Description = "Movement and gameplay" })
+local Play = Main:AddPage({ Name = "Play", Icon = "play", Order = 2, Description = "Movement and gameplay" })
 
 local Items = Window:AddSection({ Name = "Items", Order = 2 })
 Items:AddPage({ Name = "Shop", Icon = "shopping-bag" })
@@ -133,6 +138,41 @@ World:AddMultiDropdown({
 	Default = { "Players" },
 	Callback = function(selected)
 		print("ESP Targets", table.concat(selected, ", "))
+	end,
+})
+
+local Movement = Play:AddGroup({ Name = "MOVEMENT", Side = "Left" })
+Movement:AddSlider({ Name = "Walk Speed", Min = 16, Max = 100, Default = 16 })
+Movement:AddToggle({ Name = "Infinite Jump" })
+Movement:AddToggle({
+	Name = "Fly",
+	Premium = true,
+	Callback = function(on)
+		print("Fly", on)
+	end,
+})
+Movement:AddSliderToggle({ Name = "Fly Speed", Min = 10, Max = 200, Default = 60, Premium = true })
+
+local Farm = Play:AddGroup({ Name = "PREMIUM FARM", Side = "Right" })
+Farm:AddToggle({
+	Name = "Auto Collect",
+	Premium = true,
+	Callback = function(on)
+		print("Auto Collect", on)
+	end,
+})
+Farm:AddDropdown({
+	Name = "Farm Area",
+	Options = { "Spawn", "Desert", "Volcano" },
+	Default = "Spawn",
+	Premium = true,
+})
+Farm:AddSlider({ Name = "Farm Delay", Min = 0, Max = 5, Step = 0.1, Default = 1, Suffix = "s", Premium = true })
+Farm:AddButton({
+	Name = "Collect All Now",
+	Premium = true,
+	Callback = function()
+		UILib:Notify({ Title = "Farm", Text = "Collected everything", Type = "Success" })
 	end,
 })
 
