@@ -85,7 +85,7 @@ Visuals:AddSlider({
 	end,
 })
 
-local Misc = Home:AddGroup({ Name = "MISC", Side = "Left" })
+local Misc = Home:AddGroup({ Name = "MISC", Side = "Left", Minimized = true })
 Misc:AddDropdownButton({
 	Name = "Teleport",
 	Options = { "Spawn", "Shop", "Arena" },

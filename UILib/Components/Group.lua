@@ -125,8 +125,9 @@ function Group.new(column, options, order)
 		self:Toggle()
 	end)
 
-	if options.Collapsed then
-		self:SetCollapsed(true, false)
+	self.SaveKey = options.SaveKey
+	if options.Collapsed or options.Minimized then
+		self:SetCollapsed(true, false, true)
 	end
 	return self
 end
@@ -136,10 +137,12 @@ function Group:_bodyHeight()
 	return self.Body.AbsoluteSize.Y / scale
 end
 
-function Group:SetCollapsed(collapsed, animate)
+function Group:SetCollapsed(collapsed, animate, silent)
 	if animate == nil then
 		animate = true
 	end
+	collapsed = collapsed == true
+	local changed = collapsed ~= self.Collapsed
 	self.Collapsed = collapsed
 	self._token += 1
 	local token = self._token
@@ -165,6 +168,11 @@ function Group:SetCollapsed(collapsed, animate)
 	end
 	Motion.Apply(self.Chevron, { Rotation = if collapsed then 180 else 0 }, animate)
 	Motion.Apply(self.Line, { BackgroundTransparency = if collapsed then 1 else 0 }, animate)
+
+	local config = not silent and changed and self.Page and self.Page.Window and self.Page.Window.Config
+	if config then
+		config:QueueAutosave()
+	end
 end
 
 function Group:Toggle()

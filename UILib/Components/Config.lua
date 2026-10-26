@@ -8,6 +8,7 @@ local AUTOLOAD = "autoload.txt"
 local AUTOSAVE = "autosave.json"
 local PREFS = "settings.json"
 local DEFAULT = "default"
+local GROUPS = "__groups"
 
 function Config.new(window, options)
 	local folder = options.ConfigFolder or ("UILib/configs/" .. Files.Clean(options.Title or "UILib"))
@@ -77,6 +78,47 @@ local function applyEntry(element, entry)
 	return true
 end
 
+function Config:GroupSnapshot()
+	local states = {}
+	for _, page in self.Window.Pages do
+		for _, group in page.Groups do
+			if group.Key then
+				states[group.Key] = group.Collapsed == true
+			end
+		end
+	end
+	return states
+end
+
+function Config:ApplyGroups(states, animate)
+	if type(states) ~= "table" then
+		return
+	end
+	for _, page in self.Window.Pages do
+		for _, group in page.Groups do
+			local collapsed = group.Key and states[group.Key]
+			if type(collapsed) == "boolean" then
+				group:SetCollapsed(collapsed, animate, true)
+			end
+		end
+	end
+end
+
+function Config:RestoreGroup(group)
+	local states = self.Stored[GROUPS]
+	if not self.AutoSave or type(states) ~= "table" then
+		return
+	end
+	local collapsed = states[group.Key]
+	if type(collapsed) == "boolean" then
+		group:SetCollapsed(collapsed, false, true)
+	end
+end
+
+function Config:_file()
+	return { Version = 1, Values = self:Snapshot(), Groups = self:GroupSnapshot() }
+end
+
 function Config:Snapshot()
 	local values = {}
 	for _, element in self:Elements() do
@@ -121,18 +163,22 @@ function Config:Flush()
 	if not self.AutoSave or not Files.Available() then
 		return false
 	end
-	local changed = false
 	for _, element in self:Elements() do
 		if element.SaveKey then
 			self.Stored[element.SaveKey] = entryFor(element)
-			changed = true
 		end
 	end
-	if changed then
-		Files.WriteJson(self.Folder .. "/" .. AUTOSAVE, self.Stored)
+	local groups = self.Stored[GROUPS]
+	if type(groups) ~= "table" then
+		groups = {}
+		self.Stored[GROUPS] = groups
 	end
+	for key, collapsed in self:GroupSnapshot() do
+		groups[key] = collapsed
+	end
+	Files.WriteJson(self.Folder .. "/" .. AUTOSAVE, self.Stored)
 	if self:GetAutoload() == DEFAULT then
-		Files.WriteJson(self:_path(DEFAULT), { Version = 1, Values = self:Snapshot() })
+		Files.WriteJson(self:_path(DEFAULT), self:_file())
 	end
 	return true
 end
@@ -174,7 +220,7 @@ function Config:Save(name)
 	if not Files.Available() then
 		return false, "This executor can't save files."
 	end
-	local ok, err = Files.WriteJson(self:_path(name), { Version = 1, Values = self:Snapshot() })
+	local ok, err = Files.WriteJson(self:_path(name), self:_file())
 	if not ok then
 		return false, err
 	end
@@ -190,7 +236,9 @@ function Config:Load(name)
 	if type(data) ~= "table" then
 		return false, "Couldn't read config \"" .. name .. "\"."
 	end
-	return true, self:Apply(data.Values)
+	local applied = self:Apply(data.Values)
+	self:ApplyGroups(data.Groups, true)
+	return true, applied
 end
 
 function Config:Delete(name)

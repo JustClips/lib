@@ -62,7 +62,12 @@ function Page:AddGroup(options)
 
 	local group = Group.new(self.Columns[side], options, #self.Groups + 1)
 	group.Page = self
+	group.Key = group.SaveKey or (self.Name .. "." .. group.Name)
 	table.insert(self.Groups, group)
+	local config = self.Window and self.Window.Config
+	if config then
+		config:RestoreGroup(group)
+	end
 	return group
 end
 
