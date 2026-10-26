@@ -14,6 +14,8 @@ function Dropdown.new(group, options, order)
 	local self = Object({
 		Name = options.Name,
 		Multi = options.Multi == true,
+		Searchable = options.Search ~= false,
+		Query = "",
 		Options = {},
 		Opened = false,
 		_rows = {},
@@ -95,12 +97,31 @@ function Dropdown.new(group, options, order)
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.DropdownRadius) }),
 	})
 
+	local top = if self.Searchable then sizes.DropdownSearchHeight + 4 else 0
 	self.List = Create.new("ScrollingFrame", {
 		Name = "List",
-		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, top),
+		Size = UDim2.new(1, 0, 1, -top),
 		Parent = self.Panel,
 		Create.Padding(4, 4, 4, 4),
 		Create.List(Enum.FillDirection.Vertical, 0),
+	})
+
+	if self.Searchable then
+		self:_buildSearch()
+	end
+
+	self.Empty = Create.new("TextLabel", {
+		Name = "Empty",
+		LayoutOrder = 1000000,
+		Size = UDim2.new(1, 0, 0, sizes.OptionHeight),
+		FontFace = Theme.Fonts.Element,
+		Text = "No results",
+		TextSize = Theme.TextSizes.Dropdown,
+		TextColor3 = colors.Muted,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Visible = false,
+		Parent = self.List,
 	})
 
 	self.Header.Activated:Connect(function()
@@ -124,6 +145,103 @@ function Dropdown.new(group, options, order)
 	return self
 end
 
+function Dropdown:_buildSearch()
+	local sizes, colors = Theme.Sizes, Theme.Colors
+	local pad = sizes.DropdownPad
+	local iconSize = sizes.DropdownSearchIcon
+
+	self.SearchFrame = Create.new("Frame", {
+		Name = "Search",
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.new(1, -8, 0, sizes.DropdownSearchHeight),
+		BackgroundColor3 = colors.Bar,
+		BorderSizePixel = 0,
+		Parent = self.Panel,
+		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.DropdownRadius - 2) }),
+	})
+
+	local icon = Create.new("ImageLabel", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, pad, 0.5, 0),
+		Size = UDim2.fromOffset(iconSize, iconSize),
+		ImageColor3 = colors.Muted,
+		Parent = self.SearchFrame,
+	})
+	Icons.Apply(icon, "search")
+
+	self.SearchBox = Create.new("TextBox", {
+		Name = "Box",
+		Position = UDim2.fromOffset(pad + iconSize + 6, 0),
+		Size = UDim2.new(1, -(pad * 2 + iconSize + 6), 1, 0),
+		BackgroundTransparency = 1,
+		ClearTextOnFocus = false,
+		FontFace = Theme.Fonts.Element,
+		PlaceholderText = "Search...",
+		PlaceholderColor3 = colors.Muted,
+		Text = "",
+		TextColor3 = colors.Text,
+		TextSize = Theme.TextSizes.Dropdown,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = self.SearchFrame,
+	})
+
+	self.SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		self:Filter(self.SearchBox.Text)
+	end)
+	self.SearchBox.Focused:Connect(function()
+		Motion.Apply(icon, { ImageColor3 = colors.Accent }, true)
+	end)
+	self.SearchBox.FocusLost:Connect(function()
+		Motion.Apply(icon, { ImageColor3 = colors.Muted }, true)
+	end)
+end
+
+function Dropdown:Filter(query)
+	self.Query = string.lower(tostring(query or ""))
+	local shown = 0
+	for _, row in self._rows do
+		local match = self.Query == "" or string.find(string.lower(tostring(row.Option)), self.Query, 1, true) ~= nil
+		row.Button.Visible = match
+		if match then
+			shown += 1
+		end
+	end
+	self.Empty.Visible = shown == 0 and #self._rows > 0
+	self.List.CanvasPosition = Vector2.zero
+	if self.Opened then
+		self:_layout(true)
+	end
+	return shown
+end
+
+function Dropdown:_shownCount()
+	local shown = 0
+	for _, row in self._rows do
+		if row.Button.Visible then
+			shown += 1
+		end
+	end
+	return shown
+end
+
+function Dropdown:_layout(animate)
+	local sizes = Theme.Sizes
+	if #self.Options == 0 then
+		self.Panel.Visible = false
+		Motion.Apply(self.Panel, { Size = UDim2.fromScale(1, 0) }, animate)
+		return
+	end
+	local rows = math.max(math.min(self:_shownCount(), sizes.MaxVisibleOptions), if self.Empty.Visible then 1 else 0)
+	local height = rows * sizes.OptionHeight + 8
+	if self.Searchable then
+		height += sizes.DropdownSearchHeight + 4
+	end
+	self.Panel.Visible = true
+	Motion.Apply(self.Panel, { Size = UDim2.new(1, 0, 0, height) }, animate)
+end
+
 function Dropdown:SetOptions(list)
 	for _, row in self._rows do
 		row.Button:Destroy()
@@ -143,6 +261,7 @@ function Dropdown:SetOptions(list)
 	end
 	self._selected = kept
 	self:_refresh(false)
+	self:Filter(if self.SearchBox then self.SearchBox.Text else "")
 	if self.Opened then
 		self:Open()
 	end
@@ -265,7 +384,8 @@ function Dropdown:_refresh(animate)
 		end
 	end
 
-	self.ValueLabel.Text = if #picked > 0 then table.concat(picked, ", ") else "None"
+	local all = self.Multi and #self.Options > 1 and #picked == #self.Options
+	self.ValueLabel.Text = if all then "All" elseif #picked > 0 then table.concat(picked, ", ") else "None"
 	self.ValueLabel.TextColor3 = if #picked > 0 then colors.Text else colors.Muted
 end
 
@@ -297,13 +417,9 @@ function Dropdown:Get()
 end
 
 function Dropdown:Open()
-	local sizes = Theme.Sizes
 	self.Opened = true
 	self._token += 1
-	local visible = math.min(#self.Options, sizes.MaxVisibleOptions)
-	local height = if visible > 0 then visible * sizes.OptionHeight + 8 else 0
-	self.Panel.Visible = height > 0
-	Motion.Apply(self.Panel, { Size = UDim2.new(1, 0, 0, height) }, true)
+	self:_layout(true)
 	Motion.Apply(self.Chevron, { Rotation = 180 }, true)
 end
 
@@ -316,6 +432,10 @@ function Dropdown:Close()
 	task.delay(Theme.Motion.Duration, function()
 		if self._token == token then
 			self.Panel.Visible = false
+			if self.SearchBox and self.SearchBox.Text ~= "" then
+				self.SearchBox.Text = ""
+				self:Filter("")
+			end
 		end
 	end)
 end

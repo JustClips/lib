@@ -91,6 +91,8 @@ return {
 		CheckBoxIcon = 10,
 		CheckBoxRadius = 3,
 		MaxVisibleOptions = 6,
+		DropdownSearchHeight = 22,
+		DropdownSearchIcon = 12,
 		AccessoryGap = 6,
 		PickerPad = 6,
 		PickerHeight = 100,
