@@ -29,6 +29,7 @@ local Elements = {
 	Dropdown = Dropdown,
 	ColorPicker = import("Elements/ColorPicker"),
 	Input = Input,
+	Label = import("Elements/Label"),
 	TextBox = Input,
 	SliderToggle = variant(Slider, { Accessory = "Toggle" }),
 	DropdownToggle = variant(Dropdown, { Accessory = "Toggle" }),
@@ -223,6 +224,15 @@ for kind in Elements do
 	Group["Add" .. kind] = function(self, options)
 		return self:_add(kind, options)
 	end
+end
+
+function Group:AddLabel(options)
+	if type(options) ~= "table" then
+		options = { Text = tostring(options or "") }
+	end
+	options = table.clone(options)
+	options.Name = options.Name or options.Text or "Label"
+	return self:_add("Label", options)
 end
 
 return Group

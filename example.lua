@@ -124,6 +124,7 @@ Misc:AddButton({
 	end,
 })
 local World = Home:AddGroup({ Name = "WORLD", Side = "Right" })
+World:AddLabel({ Text = "ESP settings apply to every player in the server.", Color = "Muted" })
 World:AddColorPicker({
 	Name = "ESP Color",
 	SaveKey = "esp_color",
