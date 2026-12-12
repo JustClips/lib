@@ -52,7 +52,7 @@ See `example.lua` for a full example.
 | Long names | When a control's name is cut off with …, hovering it scrolls the name in a nonstop loop like a ticker (on touch devices it loops on its own). Speed, gap and pause live in `Theme.Motion` |
 | `Window:OnClose(fn)` | Runs `fn` when the window closes; stop your loops here |
 | `Window:SetTitle(text)` | Renames the window |
-| `Window:AddSection(name)` or `Window:AddSection({ Name, Order })` | Adds a section label, or returns the existing one with that name |
+| `Window:AddSection(name)` or `Window:AddSection({ Name, Order })` | Adds a section label, or returns the existing one with that name. With only one section its label is hidden; with several, sections are split by a thin line. `SectionLabels = true` / `false` in `CreateWindow` always shows / always hides them |
 | `Section:AddPage({ Name, Icon, Order, Description, Title })` | Adds a page to a section |
 | Page title | The selected page's name shows in the top bar, with its `Description` in grey after it (optional), and the page itself starts straight with its boxes. `page:SetTitle(text)` / `page:SetDescription(text)` change them. `Title = "Other text"` shows different text. `PageHeader = "Content"` in `CreateWindow` puts the old title block back at the top of each page; `PageTitles = false` hides page names everywhere |
 | `Window:AddPage({ Name, Icon, Section, Order })` | Adds a page, making the section if needed |

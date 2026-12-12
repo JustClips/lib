@@ -62,6 +62,8 @@ function Window.new(options, library)
 		Destroyed = false,
 		_defaultPage = options.DefaultPage,
 		_pageTitles = options.PageTitles ~= false,
+		-- nil/"Auto": hide the section label when there is only one section.
+		_sectionLabels = if options.SectionLabels == true or options.SectionLabels == false then options.SectionLabels else nil,
 		-- "Top" (default): the selected page's name and description sit in the
 		-- header bar. "Content": the old title block at the top of each page.
 		_pageHeader = if options.PageHeader == "Content" then "Content" else "Top",

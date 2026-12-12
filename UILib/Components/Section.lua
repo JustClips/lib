@@ -32,6 +32,19 @@ function Section.new(sidebar, options, order)
 		Parent = sidebar.Items,
 		self.Padding,
 	})
+	-- Whether this section wants a label at all; the sidebar still hides it when
+	-- there is only one section (a lone "Main" says nothing).
+	self.WantLabel = self.Label.Visible
+	-- Thin divider in the middle of the gap above every section after the first.
+	self.Line = Create.new("Frame", {
+		Name = "Line",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0, -gap / 2),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = Theme.Colors.Divider,
+		Visible = gap > 0,
+		Parent = self.Label,
+	})
 
 	return self
 end

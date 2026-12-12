@@ -97,27 +97,42 @@ function Sidebar:Highlight(button, animate)
 	Motion.Apply(highlight, { Position = UDim2.fromOffset(0, y) }, animate)
 end
 
--- Section labels: a gap above every label that is not the first thing in the list.
+-- Section labels. With one section the label is hidden (a lone "Main" is noise)
+-- unless the window sets SectionLabels = true; SectionLabels = false hides them
+-- all. With several, every label after the first gets a gap and a thin divider.
 function Sidebar:_spaceSections()
 	local sizes = Theme.Sizes
+	local mode = self.Window and self.Window._sectionLabels
+	local wanted = {}
 	for _, section in self.Sections do
+		if section.Label and section.WantLabel ~= false then
+			table.insert(wanted, section)
+		end
+	end
+	table.sort(wanted, function(a, b)
+		return a.Label.LayoutOrder < b.Label.LayoutOrder
+	end)
+	local show = if mode == true then true elseif mode == false then false else #wanted > 1
+
+	for _, section in self.Sections do
+		if section.Label and section.WantLabel == false then
+			section.Label.Visible = false
+		end
+	end
+	for index, section in wanted do
 		local label = section.Label
-		if label and label.Visible then
-			local first = true
-			for _, child in self.Items:GetChildren() do
-				if child ~= label and child:IsA("GuiObject") and child.Visible and child.LayoutOrder < label.LayoutOrder then
-					first = false
-					break
-				end
-			end
-			local gap = if first then 0 else sectionGap()
-			local height = sizes.SectionLabelHeight + gap
-			if label.Size.Y.Offset ~= height then
-				label.Size = UDim2.new(1, 0, 0, height)
-			end
-			if section.Padding and section.Padding.PaddingTop.Offset ~= gap then
-				section.Padding.PaddingTop = UDim.new(0, gap)
-			end
+		label.Visible = show
+		local gap = if show and index > 1 then sectionGap() else 0
+		local height = sizes.SectionLabelHeight + gap
+		if label.Size.Y.Offset ~= height then
+			label.Size = UDim2.new(1, 0, 0, height)
+		end
+		if section.Padding and section.Padding.PaddingTop.Offset ~= gap then
+			section.Padding.PaddingTop = UDim.new(0, gap)
+		end
+		if section.Line then
+			section.Line.Visible = gap > 0
+			section.Line.Position = UDim2.new(0, 0, 0, -gap / 2)
 		end
 	end
 end
