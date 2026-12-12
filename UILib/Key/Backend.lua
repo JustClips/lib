@@ -159,13 +159,8 @@ function Backend.CheckRemote(verifyUrl, key, allowEmpty)
 		return failure("MONOLITH_REQUEST_UNAVAILABLE", "No key verify URL configured.")
 	end
 
-	local request = Backend.RequestFunction()
-	if not request then
-		return failure("MONOLITH_REQUEST_UNAVAILABLE", "Executor HTTP request is unavailable.")
-	end
-
 	local player = Players.LocalPlayer
-	local okEncode, encoded = pcall(HttpService.JSONEncode, HttpService, {
+	local fields = {
 		key = key,
 		robloxId = if player then player.UserId else 0,
 		robloxName = if player then player.Name else "",
@@ -173,17 +168,32 @@ function Backend.CheckRemote(verifyUrl, key, allowEmpty)
 		gameId = game.GameId or 0,
 		executor = executorName(),
 		hwid = Backend.Hwid(),
-	})
-	if not okEncode then
-		return failure("MONOLITH_REQUEST_FAILED", "Could not encode the key request.")
-	end
+	}
 
-	local okRequest, response = requestWithTimeout(request, {
-		Url = verifyUrl,
-		Method = "POST",
-		Headers = { ["Content-Type"] = "application/json", ["Accept"] = "application/json" },
-		Body = encoded,
-	}, Backend.REQUEST_TIMEOUT)
+	local request = Backend.RequestFunction()
+	local okRequest, response
+	if request then
+		local okEncode, encoded = pcall(HttpService.JSONEncode, HttpService, fields)
+		if not okEncode then
+			return failure("MONOLITH_REQUEST_FAILED", "Could not encode the key request.")
+		end
+		okRequest, response = requestWithTimeout(request, {
+			Url = verifyUrl,
+			Method = "POST",
+			Headers = { ["Content-Type"] = "application/json", ["Accept"] = "application/json" },
+			Body = encoded,
+		}, Backend.REQUEST_TIMEOUT)
+	else
+		-- No request(): /verify answers GET too, with the same fields as a query.
+		local query = {}
+		for name, value in fields do
+			table.insert(query, name .. "=" .. HttpService:UrlEncode(tostring(value)))
+		end
+		local url = verifyUrl .. (if string.find(verifyUrl, "?", 1, true) then "&" else "?") .. table.concat(query, "&")
+		okRequest, response = requestWithTimeout(function()
+			return game:HttpGet(url)
+		end, nil, Backend.REQUEST_TIMEOUT)
+	end
 	if not okRequest then
 		if response == "TIMEOUT" then
 			return failure("MONOLITH_REQUEST_FAILED", "Key server timed out. Try again.")
@@ -224,6 +234,12 @@ function Backend.CheckRemote(verifyUrl, key, allowEmpty)
 	payload.premium = payload.tier == "premium"
 	if type(payload.expiresIn) == "number" then
 		payload.keySecondsRemaining = payload.expiresIn
+	end
+	-- Bans: add the reason given on the admin Users page, unless the message has it already.
+	if payload.code == "banned" and type(payload.reason) == "string" and payload.reason ~= ""
+		and type(payload.message) == "string" and not string.find(payload.message, payload.reason, 1, true)
+	then
+		payload.message = payload.message .. " (" .. payload.reason .. ")"
 	end
 	if payload.valid == true then
 		return true, payload

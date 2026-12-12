@@ -134,8 +134,8 @@ local Window = UILib:CreateWindow({
 | `Expire` | Text for the expiry when the server gives no time (default `never`) |
 | `WaitForKey = false` | Don't pause `CreateWindow` until unlocked |
 
-- **Server check:** `POST /api/v1/verify` with the key, Roblox id and name, place id, game (universe) id, executor name and HWID. The answer's `valid`, `code` (`ok`, `invalid_key`, `expired`, `banned`, `missing_key`), `message`, `tier` and `expiresIn` drive the card.
-- **Error messages:** the site's own message for invalid, expired and banned keys (and banned devices), plus rate limits, HTTP errors and no executor `request`.
+- **Server check:** `POST /api/v1/verify` (or `GET` with the same fields as a query when the executor has no `request`) with the key, Roblox id and name, place id, game (universe) id, executor name and HWID. The answer's `valid`, `code` (`ok`, `invalid_key`, `expired`, `banned`, `missing_key`), `message`, `tier` and `expiresIn` drive the card.
+- **Error messages:** the site's own message for invalid, expired and banned keys (banned ones add your ban reason; banned devices too), plus rate limits and HTTP errors.
 - **No key needed:** when the site's Key system is set to "no key", the first run without a saved key is let straight in and the card never shows.
 - **Saved key:** the accepted key is saved and checked again on the next run, so players don't retype it.
 - **For your script:** the key is published to `getgenv()`, `_G` and `shared` as `MonolithKey` and `Monolith` (`{ key, premium, tier, expiresIn, keyless, getKey() }`), and as `UILib.Key` / `UILib.GetKey()`. `UnknownHubKey` is still set as an alias for old scripts.
