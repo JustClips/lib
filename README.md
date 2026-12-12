@@ -6,7 +6,7 @@ corners and a sidebar of pages, sized for phones in landscape.
 ## Load it
 
 ```lua
-local UILib = loadstring(game:HttpGet("https://raw.githubusercontent.com/megafartCc/UILibrary/main/loader.lua"))()
+local UILib = loadstring(game:HttpGet("https://raw.githubusercontent.com/JustClips/lib/main/loader.lua"))()
 ```
 
 ## Make a window

@@ -1,4 +1,4 @@
-local REPO = "megafartCc/UILibrary"
+local REPO = "JustClips/lib"
 local BRANCH = "main"
 
 local function latestCommit()

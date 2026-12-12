@@ -1,4 +1,4 @@
-local UILib = loadstring(game:HttpGet("https://raw.githubusercontent.com/megafartCc/UILibrary/main/loader.lua"))()
+local UILib = loadstring(game:HttpGet("https://raw.githubusercontent.com/JustClips/lib/main/loader.lua"))()
 
 local Window = UILib:CreateWindow({
 	Title = "Black Box",
@@ -8,7 +8,7 @@ local Window = UILib:CreateWindow({
 	Key = "blackbox",
 	PremiumKeys = { "blackbox-premium" },
 	PremiumLink = "https://unknownhub.win/premium",
-	GetKeyLink = "https://github.com/megafartCc/UILibrary",
+	GetKeyLink = "https://github.com/JustClips/lib",
 	OnClose = function()
 		print("UI closed")
 	end,
