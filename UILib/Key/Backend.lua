@@ -8,7 +8,7 @@ local Backend = {}
 
 -- Monolith site. Change BASE_URL here (or pass ApiUrl to CreateWindow) when the
 -- site moves to its own domain; every link below follows it.
-Backend.BASE_URL = "https://web-production-fdf2e940.up.railway.app"
+Backend.BASE_URL = "https://getmonolith.cc"
 
 function Backend.Urls(base)
 	base = string.gsub(Backend.Trim(base or Backend.BASE_URL), "/+$", "")
