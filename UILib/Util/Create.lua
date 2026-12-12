@@ -15,6 +15,11 @@ local DEFAULTS = {
 	},
 }
 
+-- Every GuiObject starts with BorderSizePixel = 1 and a dark blue BorderColor3
+-- (27, 42, 53). That default is what showed up as blue edges around rows, so it
+-- is switched off for everything this library makes.
+local NO_BORDER = { BorderSizePixel = 0 }
+
 local function assign(instance, props)
 	for key, value in props do
 		if type(key) == "number" then
@@ -27,6 +32,9 @@ end
 
 function Create.new(className, props)
 	local instance = Instance.new(className)
+	if instance:IsA("GuiObject") then
+		assign(instance, NO_BORDER)
+	end
 	if DEFAULTS[className] then
 		assign(instance, DEFAULTS[className])
 	end
