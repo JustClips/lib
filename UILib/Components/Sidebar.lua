@@ -97,8 +97,7 @@ function Sidebar:Highlight(button, animate)
 	Motion.Apply(highlight, { Position = UDim2.fromOffset(0, y) }, animate)
 end
 
--- Section labels: mono, uppercase, muted, with a gap above every label that is
--- not the first thing in the list.
+-- Section labels: a gap above every label that is not the first thing in the list.
 function Sidebar:_spaceSections()
 	local sizes = Theme.Sizes
 	for _, section in self.Sections do
@@ -111,9 +110,13 @@ function Sidebar:_spaceSections()
 					break
 				end
 			end
-			local height = sizes.SectionLabelHeight + (if first then 0 else sectionGap())
+			local gap = if first then 0 else sectionGap()
+			local height = sizes.SectionLabelHeight + gap
 			if label.Size.Y.Offset ~= height then
 				label.Size = UDim2.new(1, 0, 0, height)
+			end
+			if section.Padding and section.Padding.PaddingTop.Offset ~= gap then
+				section.Padding.PaddingTop = UDim.new(0, gap)
 			end
 		end
 	end
@@ -135,10 +138,9 @@ function Sidebar:AddSection(options)
 		section = Section.new(self, options, order)
 		local label = section.Label
 		if label then
-			label.Text = string.upper(label.Text)
 			label.FontFace = Theme.Fonts.SectionLabel
 			label.TextColor3 = Theme.Colors.SectionLabel
-			label.TextYAlignment = Enum.TextYAlignment.Bottom
+			label.TextYAlignment = Enum.TextYAlignment.Center
 		end
 		self.Sections[options.Name] = section
 		self:_spaceSections()

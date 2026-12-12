@@ -302,7 +302,7 @@ function Search:_fill(index, result)
 	row.Result = if result.Page then result else nil
 	row.Name.Text = result.Text
 	row.Name.TextColor3 = if result.Page then colors.ElementText else colors.Muted
-	row.Path.Text = string.upper(result.Path)
+	row.Path.Text = result.Path
 	row.Frame.BackgroundTransparency = 1
 	row.Frame.Visible = true
 	return row

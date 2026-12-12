@@ -40,11 +40,6 @@ local Elements = {
 
 local Group = {}
 
--- The website cards fade from #0d0e10 to #08090a. A UIGradient multiplies the
--- fill, so the card keeps Theme.Colors.Group as its colour (and the search flash
--- can still tween BackgroundColor3) while the bottom edge settles ~20% darker.
-local CARD_SHADE = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.8, 0.8, 0.8))
-
 function Group.new(column, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local pad = sizes.GroupPad
@@ -58,7 +53,6 @@ function Group.new(column, options, order)
 		BackgroundColor3 = colors.Group,
 		Parent = column,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.GroupRadius) }),
-		Create.new("UIGradient", { Color = CARD_SHADE, Rotation = 90 }),
 		Create.new("UIStroke", {
 			Color = colors.GroupStroke,
 			Thickness = sizes.GroupStroke,
@@ -75,14 +69,12 @@ function Group.new(column, options, order)
 		Parent = self.Frame,
 	})
 
-	-- Eyebrow style: mono face, uppercase. self.Name keeps the original casing
-	-- so search, config keys and flags are unchanged.
 	self.Title = Create.new("TextLabel", {
 		Name = "Title",
 		Position = UDim2.fromOffset(pad, 0),
 		Size = UDim2.new(1, -(pad * 2 + sizes.GroupChevron + 4), 1, 0),
 		FontFace = Theme.Fonts.GroupTitle,
-		Text = string.upper(options.Name),
+		Text = options.Name,
 		TextSize = Theme.TextSizes.GroupTitle,
 		TextColor3 = colors.GroupTitle,
 		TextYAlignment = Enum.TextYAlignment.Center,

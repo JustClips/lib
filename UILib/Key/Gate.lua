@@ -12,24 +12,25 @@ local Gate = {}
 -- secondary buttons. Everything comes from Theme so it follows the palette.
 local colors = Theme.Colors
 local CARD = {
-	-- The card fill is white multiplied by a vertical gradient (#0e0f11 -> #08090a).
-	GradientTop = colors.Search,
-	GradientBottom = colors.Bar,
-	Line = colors.Text,
-	LineTransparency = 0.92,
-	FieldLineTransparency = 0.9,
-	FieldFocusTransparency = 0.72,
-	Text = colors.Text,
-	TextDim = colors.Muted,
-	TextMuted = colors.SectionLabel,
-	Input = colors.Box,
-	Primary = colors.Accent,
-	PrimaryHover = colors.Text,
-	PrimaryText = colors.OnAccent,
-	Ghost = colors.Hover,
+	-- Original card colours (before the Dec 12 restyle).
+	GradientTop = Color3.fromRGB(22, 22, 22),
+	GradientBottom = Color3.fromRGB(22, 22, 22),
+	Line = Color3.fromRGB(29, 29, 29),
+	LineTransparency = 0,
+	FieldLineTransparency = 0,
+	FieldFocusTransparency = 0.35,
+	Text = Color3.fromRGB(229, 229, 229),
+	TextDim = Color3.fromRGB(150, 150, 150),
+	TextMuted = Color3.fromRGB(100, 100, 100),
+	Input = Color3.fromRGB(28, 28, 28),
+	Primary = Color3.fromRGB(45, 25, 30),
+	PrimaryHover = Color3.fromRGB(60, 30, 38),
+	PrimaryText = Color3.fromRGB(255, 255, 255),
+	Ghost = Color3.fromRGB(42, 42, 42),
+	GhostFill = Color3.fromRGB(32, 32, 32),
 	GhostText = colors.ElementText,
 	GhostTextHover = colors.ElementTextHover,
-	Neutral = colors.Muted,
+	Neutral = colors.Accent,
 	Error = colors.Error,
 	Success = colors.Success,
 	Radius = 8,
@@ -42,7 +43,7 @@ local CARD = {
 
 -- Status tones: monochrome, except true errors and successes.
 local NEUTRAL, BAD, GOOD = CARD.Neutral, CARD.Error, CARD.Success
-local WARN = colors.GroupTitle
+local WARN = colors.Warning
 
 local function first(options, ...)
 	for index = 1, select("#", ...) do
@@ -265,8 +266,8 @@ function Gate:_build(getKeyText)
 
 	local function button(name, text, anchorX, position, primary)
 		local idle = {
-			BackgroundColor3 = if primary then CARD.Primary else CARD.Ghost,
-			BackgroundTransparency = if primary then 0 else 1,
+			BackgroundColor3 = if primary then CARD.Primary else CARD.GhostFill,
+			BackgroundTransparency = 0,
 			TextColor3 = if primary then CARD.PrimaryText else CARD.GhostText,
 		}
 		local hover = {

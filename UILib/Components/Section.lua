@@ -13,21 +13,24 @@ function Section.new(sidebar, options, order)
 	-- Breathing room above every section after the first, so a new label does
 	-- not sit 2px under the previous section's last page row.
 	local gap = if order > 1 then sizes.SectionGap or 8 else 0
+	-- The label box is SectionLabelHeight tall (same as the page title) with the
+	-- text centred in it, so the first label lines up with the page title. The
+	-- gap above later sections is top padding, not extra text space.
+	self.Padding = Create.Padding(sizes.ItemPadX, sizes.ItemPadX, gap, 0)
 
 	self.Label = Create.new("TextLabel", {
 		Name = "Section_" .. options.Name,
 		LayoutOrder = order * SLOT,
 		Size = UDim2.new(1, 0, 0, sizes.SectionLabelHeight + gap),
 		FontFace = Theme.Fonts.SectionLabel,
-		-- Mono eyebrow, uppercase like the website. self.Name keeps its casing.
-		Text = string.upper(options.Name),
+		Text = options.Name,
 		TextSize = Theme.TextSizes.SectionLabel,
 		TextColor3 = Theme.Colors.SectionLabel,
-		TextYAlignment = Enum.TextYAlignment.Bottom,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Visible = options.Name ~= "" and options.ShowLabel ~= false,
 		Parent = sidebar.Items,
-		Create.Padding(sizes.ItemPadX, sizes.ItemPadX, 0, sizes.SectionLabelPadBottom),
+		self.Padding,
 	})
 
 	return self

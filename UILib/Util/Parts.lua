@@ -78,7 +78,7 @@ local function textWidth(label)
 	end)
 	if not (ok and bounds) then
 		ok, bounds = pcall(function()
-			return TextService:GetTextSize(text, size, Enum.Font.BuilderSansMedium, Vector2.new(100000, 100000))
+			return TextService:GetTextSize(text, size, Enum.Font.GothamMedium, Vector2.new(100000, 100000))
 		end)
 	end
 	local width = if ok and bounds then bounds.X else 0

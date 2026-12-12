@@ -32,8 +32,8 @@ end
 -- Dim levels for the locked overlay (Theme.Colors.Locked). Resting keeps the row
 -- readable but clearly unavailable; hover lifts the dim slightly so the row
 -- still answers the pointer.
-local LOCK_REST = 0.4
-local LOCK_HOVER = 0.55
+local LOCK_REST = 0.35
+local LOCK_HOVER = 0.2
 
 -- The row a lock should cover. Dropdowns and colour pickers keep their row in
 -- `Header` while `Frame` is an auto-sized list (row + expandable panel). An
@@ -72,6 +72,7 @@ function Premium.Lock(window, element)
 	local list = Create.List(Enum.FillDirection.Horizontal, 4)
 	local stroke = Create.new("UIStroke", {
 		Color = colors.SwatchStroke,
+		Transparency = 1,
 		Thickness = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	})
@@ -95,7 +96,7 @@ function Premium.Lock(window, element)
 		Name = "Icon",
 		LayoutOrder = 1,
 		Size = UDim2.fromOffset(sizes.PremiumIcon, sizes.PremiumIcon),
-		ImageColor3 = colors.Muted,
+		ImageColor3 = colors.Accent,
 		ZIndex = 22,
 		Parent = badge,
 	})
@@ -105,7 +106,7 @@ function Premium.Lock(window, element)
 		LayoutOrder = 2,
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
-		FontFace = Theme.Fonts.Mono,
+		FontFace = Theme.Fonts.Value,
 		Text = "PREMIUM",
 		TextSize = Theme.TextSizes.Premium,
 		TextColor3 = colors.Accent,
@@ -121,9 +122,6 @@ function Premium.Lock(window, element)
 		end
 		hovered = on
 		Motion.Apply(overlay, { BackgroundTransparency = if on then LOCK_HOVER else LOCK_REST }, true)
-		Motion.Apply(stroke, { Color = if on then colors.SwatchStrokeHover else colors.SwatchStroke }, true)
-		Motion.Apply(icon, { ImageColor3 = if on then colors.Accent else colors.Muted }, true)
-		Motion.Apply(text, { TextColor3 = if on then colors.Text else colors.Accent }, true)
 	end
 	overlay.MouseEnter:Connect(function()
 		paint(true)
