@@ -22,12 +22,20 @@ local function inside(gui, position)
 	return position.X >= origin.X and position.X <= origin.X + size.X and position.Y >= origin.Y and position.Y <= origin.Y + size.Y
 end
 
--- Distance from the window's right edge to the search box: past the close and
--- minimize buttons (same maths as Window's headerButton) plus one gap.
+-- Search is a magnifier button in the header's third button slot (left of – and X).
+-- Tapping it grows a field leftwards over the header; the page name fades out
+-- while it is open. Distance from the window's right edge to that slot's right
+-- edge, using the same maths as Window's headerButton.
 function Search.RightInset()
 	local sizes = Theme.Sizes
-	local slotRight = sizes.ContentPadX - (sizes.CloseSize - sizes.CloseIconSize) / 2 + (sizes.CloseSize + 2)
-	return slotRight + sizes.CloseSize + sizes.AccessoryGap
+	local slotRight = sizes.ContentPadX - (sizes.CloseSize - sizes.CloseIconSize) / 2 + 2 * (sizes.CloseSize + 2)
+	-- The button is CloseSize wide; the field is SearchHeight tall. Centre them alike.
+	return slotRight + (sizes.CloseSize - sizes.SearchHeight) / 2
+end
+
+-- Width of the collapsed button (square, the field's height).
+function Search.ButtonWidth()
+	return Theme.Sizes.SearchHeight
 end
 
 function Search.new(window)
@@ -40,19 +48,23 @@ function Search.new(window)
 		-- side is free for the current page's name.
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -Search.RightInset(), 0.5, 0),
-		Size = UDim2.fromOffset(sizes.SearchWidth, sizes.SearchHeight),
+		Size = UDim2.fromOffset(Search.ButtonWidth(), sizes.SearchHeight),
 		BackgroundColor3 = colors.Search,
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
 		Parent = window.Header,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.SearchRadius) }),
 	})
 	self._boxStroke = Create.new("UIStroke", {
 		Color = colors.GroupStroke,
 		Thickness = 1,
+		Transparency = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = self.Frame,
 	})
 
-	local iconPad = math.floor((sizes.SearchHeight - sizes.SearchIconSize) / 2) + 1
+	-- Same inset in both states, so the icon never moves inside the button.
+	local iconPad = math.floor((sizes.SearchHeight - sizes.SearchIconSize) / 2)
 	self._icon = Create.new("ImageLabel", {
 		Name = "Icon",
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -78,8 +90,34 @@ function Search.new(window)
 		TextSize = Theme.TextSizes.Search,
 		TextColor3 = colors.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		Visible = false,
 		Parent = self.Frame,
 	})
+
+	-- The button: covers the collapsed square, hidden while the field is open.
+	self.Button = Create.new("TextButton", {
+		Name = "Open",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 2,
+		Parent = self.Frame,
+	})
+	self.Expanded = false
+	self.Button.MouseEnter:Connect(function()
+		if not self.Expanded then
+			Motion.Apply(self.Frame, { BackgroundTransparency = 0 }, true)
+			Motion.Apply(self._icon, { ImageColor3 = colors.Text }, true)
+		end
+	end)
+	self.Button.MouseLeave:Connect(function()
+		if not self.Expanded then
+			Motion.Apply(self.Frame, { BackgroundTransparency = 1 }, true)
+			Motion.Apply(self._icon, { ImageColor3 = colors.Muted }, true)
+		end
+	end)
+	self.Button.Activated:Connect(function()
+		self:Expand()
+	end)
 
 	self.Results = Create.new("Frame", {
 		Name = "SearchResults",
@@ -125,7 +163,12 @@ function Search.new(window)
 			local result = self._results[self._active or 1]
 			if result and result.Page then
 				self:_open(result)
+				return
 			end
+		end
+		-- Nothing typed: fold back into the button so the page name returns.
+		if string.match(self.Box.Text, "^%s*$") then
+			self:Collapse()
 		end
 	end)
 
@@ -137,6 +180,7 @@ function Search.new(window)
 			task.defer(function()
 				if self.Shown and not inside(self.Results, input.Position) and not inside(self.Frame, input.Position) then
 					self:_hide()
+					self:Collapse()
 				end
 			end)
 		elseif input.UserInputType == Enum.UserInputType.Keyboard and self.Box:IsFocused() then
@@ -147,6 +191,9 @@ function Search.new(window)
 				self:_move(-1)
 			elseif key == Enum.KeyCode.Escape then
 				self:_hide()
+				self.Box.Text = ""
+				self.Box:ReleaseFocus()
+				self:Collapse()
 			end
 		end
 	end))
@@ -159,6 +206,43 @@ function Search.new(window)
 	end)
 
 	return self
+end
+
+function Search:Expand()
+	if self.Expanded then
+		self.Box:CaptureFocus()
+		return
+	end
+	local sizes, colors = Theme.Sizes, Theme.Colors
+	self.Expanded = true
+	self.Button.Visible = false
+	self.Box.Visible = true
+	Motion.Apply(self.Frame, { Size = UDim2.fromOffset(sizes.SearchWidth, sizes.SearchHeight), BackgroundTransparency = 0 }, true)
+	Motion.Apply(self._boxStroke, { Transparency = 0 }, true)
+	Motion.Apply(self._icon, { ImageColor3 = colors.HoverText }, true)
+	if self.Window._setPageHeaderShown then
+		self.Window:_setPageHeaderShown(false)
+	end
+	self.Box:CaptureFocus()
+end
+
+function Search:Collapse()
+	if not self.Expanded then
+		return
+	end
+	local sizes, colors = Theme.Sizes, Theme.Colors
+	self.Expanded = false
+	self.Box.Visible = false
+	self.Button.Visible = true
+	if self.Box:IsFocused() then
+		self.Box:ReleaseFocus()
+	end
+	Motion.Apply(self.Frame, { Size = UDim2.fromOffset(Search.ButtonWidth(), sizes.SearchHeight), BackgroundTransparency = 1 }, true)
+	Motion.Apply(self._boxStroke, { Transparency = 1 }, true)
+	Motion.Apply(self._icon, { ImageColor3 = colors.Muted }, true)
+	if self.Window._setPageHeaderShown then
+		self.Window:_setPageHeaderShown(true)
+	end
 end
 
 function Search:Find(query)
@@ -377,6 +461,7 @@ function Search:_open(result)
 	self:_hide()
 	self.Box.Text = ""
 	self.Box:ReleaseFocus()
+	self:Collapse()
 	self.Window:SelectPage(result.Page.Name)
 	if result.Group then
 		if result.Group.Collapsed then

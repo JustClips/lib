@@ -148,7 +148,7 @@ function Window.new(options, library)
 		self.PageHeader = Create.new("Frame", {
 			Name = "PageHeader",
 			Position = UDim2.fromOffset(left, 0),
-			Size = UDim2.new(1, -(left + sizes.SearchWidth + Search.RightInset() + 8), 1, 0),
+			Size = UDim2.new(1, -(left + Search.ButtonWidth() + Search.RightInset() + 8), 1, 0),
 			BackgroundTransparency = 1,
 			ClipsDescendants = true,
 			Parent = self.Header,
@@ -390,6 +390,7 @@ function Window:SetVisible(visible)
 	self.Hidden = not visible
 	if not visible then
 		self.Search:_hide()
+		self.Search:Collapse()
 	end
 	local showFrame = visible and not self.Minimized
 	if showFrame and not self.Frame.Visible then
@@ -693,6 +694,7 @@ function Window:Minimize()
 		self:_buildMiniBar()
 	end
 	self.Search:_hide()
+	self.Search:Collapse()
 	self.Frame.Visible = false
 	if self.Hidden then
 		return
@@ -734,6 +736,17 @@ function Window:_show(name, animate)
 	self.Sidebar:Highlight(page.Button, animate)
 	self.SelectedPage = name
 	self:_paintPageHeader(page, animate)
+end
+
+-- Fades the page name out while the search field is open over it.
+function Window:_setPageHeaderShown(on)
+	if not self.PageHeader then
+		return
+	end
+	local transparency = if on then 0 else 1
+	for _, label in { self.PageTitle, self.PageSlash, self.PageDescription } do
+		Motion.Apply(label, { TextTransparency = transparency }, true)
+	end
 end
 
 function Window:_paintPageHeader(page, animate)
