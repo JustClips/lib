@@ -22,14 +22,24 @@ local function inside(gui, position)
 	return position.X >= origin.X and position.X <= origin.X + size.X and position.Y >= origin.Y and position.Y <= origin.Y + size.Y
 end
 
+-- Distance from the window's right edge to the search box: past the close and
+-- minimize buttons (same maths as Window's headerButton) plus one gap.
+function Search.RightInset()
+	local sizes = Theme.Sizes
+	local slotRight = sizes.ContentPadX - (sizes.CloseSize - sizes.CloseIconSize) / 2 + (sizes.CloseSize + 2)
+	return slotRight + sizes.CloseSize + sizes.AccessoryGap
+end
+
 function Search.new(window)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local self = Object({ Window = window, _rows = {}, _results = {}, _count = 0, _connections = {} }, Search)
 
 	self.Frame = Create.new("Frame", {
 		Name = "Search",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
+		-- Right side of the header, just left of the minimize button, so the left
+		-- side is free for the current page's name.
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -Search.RightInset(), 0.5, 0),
 		Size = UDim2.fromOffset(sizes.SearchWidth, sizes.SearchHeight),
 		BackgroundColor3 = colors.Search,
 		Parent = window.Header,
@@ -73,8 +83,8 @@ function Search.new(window)
 
 	self.Results = Create.new("Frame", {
 		Name = "SearchResults",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, sizes.HeaderHeight + 4 - sizes.ResultsSlide),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -Search.RightInset(), 0, sizes.HeaderHeight + 4 - sizes.ResultsSlide),
 		Size = UDim2.fromOffset(sizes.ResultsWidth, 0),
 		BackgroundColor3 = colors.Results,
 		BackgroundTransparency = 1,
@@ -238,7 +248,7 @@ function Search:_show(count)
 	end
 	Motion.Apply(self.Results, {
 		Size = UDim2.fromOffset(sizes.ResultsWidth, count * sizes.ResultHeight + INSET * 2),
-		Position = UDim2.new(0.5, 0, 0, sizes.HeaderHeight + 4),
+		Position = UDim2.new(1, -Search.RightInset(), 0, sizes.HeaderHeight + 4),
 		BackgroundTransparency = 0,
 	}, true)
 	Motion.Apply(self._stroke, { Transparency = 0 }, true)
@@ -255,7 +265,7 @@ function Search:_hide()
 	local animate = Motion.Enabled
 	Motion.Apply(self.Results, {
 		Size = UDim2.fromOffset(sizes.ResultsWidth, 0),
-		Position = UDim2.new(0.5, 0, 0, sizes.HeaderHeight + 4 - sizes.ResultsSlide),
+		Position = UDim2.new(1, -Search.RightInset(), 0, sizes.HeaderHeight + 4 - sizes.ResultsSlide),
 		BackgroundTransparency = 1,
 	}, animate)
 	Motion.Apply(self._stroke, { Transparency = 1 }, animate)

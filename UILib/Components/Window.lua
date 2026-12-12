@@ -62,6 +62,9 @@ function Window.new(options, library)
 		Destroyed = false,
 		_defaultPage = options.DefaultPage,
 		_pageTitles = options.PageTitles ~= false,
+		-- "Top" (default): the selected page's name and description sit in the
+		-- header bar. "Content": the old title block at the top of each page.
+		_pageHeader = if options.PageHeader == "Content" then "Content" else "Top",
 		_userPicked = false,
 		_onClose = {},
 	}, Window)
@@ -133,6 +136,46 @@ function Window.new(options, library)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = self.Header,
 	})
+
+	-- Current page name (and description) in the header, starting on the same
+	-- left edge as the boxes below it and stopping before the search box.
+	if self._pageTitles and self._pageHeader == "Top" then
+		local left = sizes.SidebarWidth + sizes.ContentPadX + 1
+		local list = Create.List(Enum.FillDirection.Horizontal, 8)
+		list.VerticalAlignment = Enum.VerticalAlignment.Center
+		self.PageHeader = Create.new("Frame", {
+			Name = "PageHeader",
+			Position = UDim2.fromOffset(left, 0),
+			Size = UDim2.new(1, -(left + sizes.SearchWidth + Search.RightInset() + 8), 1, 0),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Parent = self.Header,
+			list,
+		})
+		self.PageTitle = Create.new("TextLabel", {
+			Name = "PageTitle",
+			LayoutOrder = 1,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			FontFace = Theme.Fonts.PageSelected,
+			Text = "",
+			TextSize = Theme.TextSizes.Page,
+			TextColor3 = colors.Text,
+			Parent = self.PageHeader,
+		})
+		self.PageDescription = Create.new("TextLabel", {
+			Name = "PageDescription",
+			LayoutOrder = 2,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			FontFace = Theme.Fonts.PageDesc,
+			Text = "",
+			TextSize = Theme.TextSizes.Element,
+			TextColor3 = colors.Muted,
+			Visible = false,
+			Parent = self.PageHeader,
+		})
+	end
 
 	local function headerButton(name, icon, slot, onClick)
 		local right = sizes.ContentPadX - (sizes.CloseSize - sizes.CloseIconSize) / 2 + slot * (sizes.CloseSize + 2)
@@ -676,6 +719,24 @@ function Window:_show(name, animate)
 	page:SetSelected(true, animate)
 	self.Sidebar:Highlight(page.Button, animate)
 	self.SelectedPage = name
+	self:_paintPageHeader(page, animate)
+end
+
+function Window:_paintPageHeader(page, animate)
+	if not self.PageTitle or self.Pages[self.SelectedPage] ~= page then
+		return
+	end
+	local description = page.DescriptionText or ""
+	self.PageTitle.Text = page.TitleText or page.Name
+	self.PageDescription.Text = description
+	self.PageDescription.Visible = description ~= ""
+	if animate then
+		-- Quick fade so switching pages reads as a change, not a jump.
+		self.PageTitle.TextTransparency = 0.6
+		self.PageDescription.TextTransparency = 0.6
+		Motion.Apply(self.PageTitle, { TextTransparency = 0 }, true)
+		Motion.Apply(self.PageDescription, { TextTransparency = 0 }, true)
+	end
 end
 
 function Window:_addPage(options, layoutOrder)
@@ -687,6 +748,10 @@ function Window:_addPage(options, layoutOrder)
 	if not self._pageTitles and options.Title == nil then
 		options = table.clone(options)
 		options.Title = false
+	elseif self._pageHeader == "Top" then
+		-- The name lives in the header bar; the page itself starts with its boxes.
+		options = table.clone(options)
+		options._HeaderTitle = true
 	end
 	local page = Page.new(options)
 	page.Window = self

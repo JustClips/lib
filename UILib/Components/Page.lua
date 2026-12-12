@@ -45,7 +45,9 @@ function Page.new(options)
 		Right = column("Right", 0.5, self.Body),
 	}
 
-	if options.Title ~= false then
+	self.TitleText = if type(options.Title) == "string" then options.Title else options.Name
+	self.DescriptionText = if type(options.Description) == "string" then options.Description else ""
+	if options.Title ~= false and not options._HeaderTitle then
 		self:_buildHead(options)
 	end
 	return self
@@ -106,12 +108,20 @@ function Page:_layoutHead()
 end
 
 function Page:SetTitle(text)
+	self.TitleText = text
+	if self.Window and self.Window._paintPageHeader then
+		self.Window:_paintPageHeader(self)
+	end
 	if self.TitleLabel then
 		self.TitleLabel.Text = text
 	end
 end
 
 function Page:SetDescription(text)
+	self.DescriptionText = if type(text) == "string" then text else ""
+	if self.Window and self.Window._paintPageHeader then
+		self.Window:_paintPageHeader(self)
+	end
 	if not self.DescriptionLabel then
 		return
 	end
