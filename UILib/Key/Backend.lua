@@ -9,12 +9,14 @@ local Backend = {}
 -- Monolith site. Change BASE_URL here (or pass ApiUrl to CreateWindow) when the
 -- site moves to its own domain; every link below follows it.
 Backend.BASE_URL = "https://getmonolith.cc"
+-- What Get Key copies: the Monolith Discord server.
+Backend.DISCORD_INVITE = "https://discord.gg/eUEKPEmuA"
 
 function Backend.Urls(base)
 	base = string.gsub(Backend.Trim(base or Backend.BASE_URL), "/+$", "")
 	return {
 		Verify = base .. "/api/v1/verify", -- POST {key, robloxId, robloxName, placeId, gameId, executor, hwid}
-		KeyLink = base .. "/", -- get a key on the site
+		KeyLink = Backend.DISCORD_INVITE, -- Get Key copies the Discord invite (keys are given there and on /key)
 		PremiumLink = base .. "/profile/purchase", -- buy Premium
 	}
 end

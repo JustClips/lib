@@ -126,7 +126,7 @@ local Window = UILib:CreateWindow({
 | `Key` | A fixed key checked locally. Leave it out to check keys with the Monolith API |
 | `ApiUrl` | Monolith site address (default in `Key/Backend.lua`, `Backend.BASE_URL`). Verify, Get Key and Premium links all follow it |
 | `KeyVerifyUrl` | Override just the verify endpoint (default `ApiUrl .. "/api/v1/verify"`) |
-| `GetKeyLink` | Link Get Key copies (default `ApiUrl .. "/key"`, the free key steps) |
+| `GetKeyLink` | Link Get Key copies (default the Monolith Discord invite, `Backend.DISCORD_INVITE`) |
 | `OnGetKey(link)` | Your own Get Key action; return `true` to skip the copy |
 | `DeveloperKey` | A key that always works |
 | `KeyFolder`, `KeyStorageTag` | Where the accepted key is saved (default `UILib/monolith_key.json`, or `UILib/key.json` for a fixed key) |
