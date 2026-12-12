@@ -57,21 +57,20 @@ end
 
 function Gate.new(window, options, library)
 	local trim = Backend.Trim
-	local scriptId = trim(first(options, "ScriptId", "ScriptID", "UnknownHubScriptId", "UnknownHubScriptID"))
-	local projectId = trim(first(options, "ProjectId", "ProjectID", "UnknownHubProjectId", "UnknownHubProjectID"))
 	local fixedKey = trim(options.Key)
 	local enabled = options.KeySystem == true
-	local remote = options.UnknownHubKey == true
+	-- Keys are checked by the Monolith API: KeySystem = true without a fixed Key,
+	-- or MonolithKey = true. (UnknownHubKey from the old site still
+	-- switch it on, so old scripts keep working, but they talk to Monolith now.)
+	local remote = options.MonolithKey == true
+		or options.UnknownHubKey == true
 		or options.UnknownHubKeySystem == true
-		or (enabled and fixedKey == "" and (scriptId ~= "" or projectId ~= ""))
+		or (enabled and fixedKey == "")
 	local mode = if remote then "remote" elseif enabled and fixedKey ~= "" then "fixed" else nil
 	if not mode then
 		return nil
 	end
-
-	if remote and scriptId == "" and projectId == "" and options.WaitForKey ~= false then
-		error("UILib: the key system needs a ScriptId or ProjectId", 0)
-	end
+	local urls = Backend.Urls(first(options, "ApiUrl", "MonolithUrl"))
 
 	local premiumKeys = {}
 	for _, value in (if type(options.PremiumKeys) == "table" then options.PremiumKeys else { options.PremiumKey }) do
@@ -86,15 +85,13 @@ function Gate.new(window, options, library)
 		Window = window,
 		Library = library,
 		Mode = mode,
-		ScriptId = scriptId,
-		ProjectId = projectId,
 		FixedKey = fixedKey,
 		DeveloperKey = trim(first(options, "DeveloperKey", "DevKey")),
-		VerifyUrl = trim(first(options, "KeyVerifyUrl", "UnknownHubVerifyUrl") or Backend.DEFAULT_VERIFY_URL),
-		Link = trim(first(options, "GetKeyLink", "KeyLink") or Backend.DEFAULT_KEY_LINK),
+		VerifyUrl = trim(first(options, "KeyVerifyUrl") or urls.Verify),
+		Link = trim(first(options, "GetKeyLink", "KeyLink") or urls.KeyLink),
 		OnGetKey = options.OnGetKey,
 		Folder = trim(options.KeyFolder or "UILib"),
-		Tag = trim(options.KeyStorageTag or (if remote then "unknownhub_key" else "key")),
+		Tag = trim(options.KeyStorageTag or (if remote then "monolith_key" else "key")),
 		ExpireText = options.Expire,
 		SubmitText = options.SubmitKeyText or "Unlock",
 		Unlocked = false,
@@ -120,6 +117,17 @@ function Gate.new(window, options, library)
 	if not self.Unlocked then
 		self:_lock(false)
 	end
+	if savedKey == "" and self.Mode == "remote" then
+		-- No saved key: ask once with an empty key. When the site is in "no key
+		-- needed" mode the API says valid + keyless and the card never shows.
+		task.spawn(function()
+			local okCall, ok, meta = pcall(Backend.CheckRemote, self.VerifyUrl, "", true)
+			if okCall and ok and type(meta) == "table" and meta.keyless == true
+				and not self.Window.Destroyed and not self.Unlocked then
+				self:_accept("", meta, true)
+			end
+		end)
+	end
 	if savedKey ~= "" and self.Mode == "remote" then
 		-- A remote check is an HTTP request: run it off the constructor's thread so the
 		-- window is parented and drawn (card showing "Checking saved key...") meanwhile.
@@ -128,7 +136,7 @@ function Gate.new(window, options, library)
 		task.spawn(function()
 			local okCall, ok, meta = pcall(self._validate, self, savedKey)
 			if not okCall then
-				ok, meta = false, { code = "UNKNOWNHUB_REQUEST_FAILED", message = "Key check failed: " .. tostring(ok) }
+				ok, meta = false, { code = "MONOLITH_REQUEST_FAILED", message = "Key check failed: " .. tostring(ok) }
 			end
 			if self.Window.Destroyed or self.Unlocked then
 				return
@@ -353,10 +361,6 @@ function Gate:_build(getKeyText)
 	self.Window:OnClose(function()
 		self:_wake()
 	end)
-
-	if self.Mode == "remote" and self.ScriptId == "" and self.ProjectId == "" then
-		self:_status("ScriptId or ProjectId is missing.", BAD)
-	end
 end
 
 function Gate:_buildExpiry()
@@ -467,7 +471,7 @@ function Gate:_validate(key)
 		end
 		return false, { code = "KEY_INVALID", message = "Invalid key." }
 	end
-	return Backend.CheckRemote(self.VerifyUrl, self.ScriptId, self.ProjectId, key)
+	return Backend.CheckRemote(self.VerifyUrl, key)
 end
 
 function Gate:TryUnlock()
@@ -493,7 +497,7 @@ function Gate:TryUnlock()
 	end
 	self:_setBusy(false)
 	if not okCall then
-		ok, meta = false, { code = "UNKNOWNHUB_REQUEST_FAILED", message = "Key check failed: " .. tostring(ok) }
+		ok, meta = false, { code = "MONOLITH_REQUEST_FAILED", message = "Key check failed: " .. tostring(ok) }
 	end
 	if self.Unlocked then
 		return ok == true
@@ -511,18 +515,15 @@ function Gate:TryUnlock()
 end
 
 function Gate:_accept(key, meta, animate)
-	local ticket, expiresAt, seconds = Backend.TicketFrom(meta)
-	Backend.Write(self.Folder, self.Tag, {
-		key = key,
-		value = key,
-		ticket = if ticket ~= "" then ticket else nil,
-		ticketExpiresAt = if expiresAt ~= "" then expiresAt else nil,
-		ticketSecondsRemaining = seconds,
-		verified = true,
-		mode = self.Mode,
-		script_id = self.ScriptId,
-		project_id = self.ProjectId,
-	})
+	-- A keyless pass (site in "no key needed" mode) has no key worth saving.
+	if key ~= "" then
+		Backend.Write(self.Folder, self.Tag, {
+			key = key,
+			value = key,
+			verified = true,
+			mode = self.Mode,
+		})
+	end
 	Backend.Publish(self.Library, key, meta)
 
 	local remaining = Backend.KeySecondsRemaining(meta)

@@ -309,8 +309,9 @@ function Window.new(options, library)
 		self.PremiumLink = ""
 	elseif type(options.PremiumLink) == "string" then
 		self.PremiumLink = options.PremiumLink
-	elseif options.ScriptId or options.ProjectId or options.UnknownHubKey or options.UnknownHubKeySystem then
-		self.PremiumLink = Backend.DEFAULT_PREMIUM_LINK
+	elseif options.MonolithKey or options.UnknownHubKey or options.UnknownHubKeySystem
+		or (options.KeySystem == true and (options.Key == nil or options.Key == "")) then
+		self.PremiumLink = Backend.Urls(options.ApiUrl or options.MonolithUrl).PremiumLink
 	else
 		self.PremiumLink = ""
 	end

@@ -6,9 +6,18 @@ local Players = game:GetService("Players")
 
 local Backend = {}
 
-Backend.DEFAULT_VERIFY_URL = "https://unknownhub.win/api/lua/key/verify"
-Backend.DEFAULT_KEY_LINK = "https://unknownhub.win/#get-key"
-Backend.DEFAULT_PREMIUM_LINK = "https://unknownhub.win/premium"
+-- Monolith site. Change BASE_URL here (or pass ApiUrl to CreateWindow) when the
+-- site moves to its own domain; every link below follows it.
+Backend.BASE_URL = "https://web-production-fdf2e940.up.railway.app"
+
+function Backend.Urls(base)
+	base = string.gsub(Backend.Trim(base or Backend.BASE_URL), "/+$", "")
+	return {
+		Verify = base .. "/api/v1/verify", -- POST {key, robloxId, robloxName, placeId, gameId, executor, hwid}
+		KeyLink = base .. "/key", -- free key steps
+		PremiumLink = base .. "/profile/purchase", -- buy Premium
+	}
+end
 -- Executor request functions can hang on a dead connection; give up after this.
 Backend.REQUEST_TIMEOUT = 15
 
@@ -16,6 +25,13 @@ local function trim(value)
 	return (string.gsub(tostring(value or ""), "^%s*(.-)%s*$", "%1"))
 end
 Backend.Trim = trim
+
+do
+	local urls = Backend.Urls()
+	Backend.DEFAULT_VERIFY_URL = urls.Verify
+	Backend.DEFAULT_KEY_LINK = urls.KeyLink
+	Backend.DEFAULT_PREMIUM_LINK = urls.PremiumLink
+end
 
 local function env(name)
 	local ok, value = pcall(function()
@@ -60,26 +76,11 @@ function Backend.Hwid()
 	return ""
 end
 
-local function ticketFrom(payload)
-	if type(payload) ~= "table" then
-		return "", "", nil
-	end
-	local ticket = trim(payload.ticket or payload.unlockTicket or payload.keyTicket)
-	local expiresAt = trim(payload.ticketExpiresAt or payload.ticket_expires_at or payload.unlockTicketExpiresAt)
-	local seconds = tonumber(payload.ticketSecondsRemaining or payload.ticket_seconds_remaining or payload.ticketTtlSeconds or payload.ticket_ttl_seconds)
-	return ticket, expiresAt, seconds
-end
-Backend.TicketFrom = ticketFrom
-
 function Backend.KeySecondsRemaining(payload)
 	if type(payload) ~= "table" then
 		return nil
 	end
 	return tonumber(payload.keySecondsRemaining or payload.key_seconds_remaining or payload.secondsRemaining or payload.seconds_remaining)
-end
-
-local function ticketLooksSigned(ticket)
-	return type(ticket) == "string" and #ticket >= 80 and string.match(ticket, "^[%w_%-]+%.[%w_%-]+$") ~= nil
 end
 
 local function statusCode(response)
@@ -134,35 +135,47 @@ local function failure(code, message)
 	return false, { code = code, message = message }
 end
 
-function Backend.CheckRemote(verifyUrl, scriptId, projectId, key)
-	scriptId, projectId, key = trim(scriptId), trim(projectId), trim(key)
-	if scriptId == "" and projectId == "" then
-		return failure("UNKNOWNHUB_TARGET_ID_MISSING", "ScriptId or ProjectId is missing.")
+local function executorName()
+	local identify = env("identifyexecutor") or env("getexecutorname")
+	if type(identify) == "function" then
+		local ok, name = pcall(identify)
+		if ok and name then
+			return trim(name)
+		end
 	end
-	if key == "" then
+	return ""
+end
+
+-- Checks a key with the Monolith API (POST /api/v1/verify). The API always answers
+-- HTTP 200 with {valid, code, message, tier, expiresIn, keyless, ...}; code is
+-- ok, missing_key, invalid_key, expired or banned. An empty key is sent too when
+-- allowEmpty is set, so "no key needed" mode can let players straight in.
+function Backend.CheckRemote(verifyUrl, key, allowEmpty)
+	key = trim(key)
+	if key == "" and not allowEmpty then
 		return failure("KEY_EMPTY", "Enter a key first.")
 	end
 	if trim(verifyUrl) == "" then
-		return failure("UNKNOWNHUB_REQUEST_UNAVAILABLE", "No key verify URL configured.")
+		return failure("MONOLITH_REQUEST_UNAVAILABLE", "No key verify URL configured.")
 	end
 
 	local request = Backend.RequestFunction()
 	if not request then
-		return failure("UNKNOWNHUB_REQUEST_UNAVAILABLE", "Executor HTTP request is unavailable.")
+		return failure("MONOLITH_REQUEST_UNAVAILABLE", "Executor HTTP request is unavailable.")
 	end
 
 	local player = Players.LocalPlayer
 	local okEncode, encoded = pcall(HttpService.JSONEncode, HttpService, {
 		key = key,
-		script_id = scriptId,
-		project_id = projectId,
-		roblox_user_id = if player then tostring(player.UserId) else "",
-		place_id = tostring(game.PlaceId or ""),
-		job_id = tostring(game.JobId or ""),
+		robloxId = if player then player.UserId else 0,
+		robloxName = if player then player.Name else "",
+		placeId = game.PlaceId or 0,
+		gameId = game.GameId or 0,
+		executor = executorName(),
 		hwid = Backend.Hwid(),
 	})
 	if not okEncode then
-		return failure("UNKNOWNHUB_REQUEST_FAILED", "Could not encode the key request.")
+		return failure("MONOLITH_REQUEST_FAILED", "Could not encode the key request.")
 	end
 
 	local okRequest, response = requestWithTimeout(request, {
@@ -173,14 +186,14 @@ function Backend.CheckRemote(verifyUrl, scriptId, projectId, key)
 	}, Backend.REQUEST_TIMEOUT)
 	if not okRequest then
 		if response == "TIMEOUT" then
-			return failure("UNKNOWNHUB_REQUEST_FAILED", "Key server timed out. Try again.")
+			return failure("MONOLITH_REQUEST_FAILED", "Key server timed out. Try again.")
 		end
 		-- Executors put long stack-ish text in errors; keep the status line readable.
 		local reason = trim(string.gsub(tostring(response or ""), "^.-:%d+: ", ""))
-		return failure("UNKNOWNHUB_REQUEST_FAILED", if reason ~= "" then "Request failed: " .. reason else "Could not reach the key server.")
+		return failure("MONOLITH_REQUEST_FAILED", if reason ~= "" then "Request failed: " .. reason else "Could not reach the key server.")
 	end
 	if response == nil then
-		return failure("UNKNOWNHUB_REQUEST_FAILED", "Could not reach the key server.")
+		return failure("MONOLITH_REQUEST_FAILED", "Could not reach the key server.")
 	end
 
 	local code = statusCode(response)
@@ -189,44 +202,37 @@ function Backend.CheckRemote(verifyUrl, scriptId, projectId, key)
 	if raw ~= "" then
 		okDecode, payload = pcall(HttpService.JSONDecode, HttpService, raw)
 	end
+	if code == 429 then
+		return failure("MONOLITH_RATE_LIMITED", "Too many attempts. Wait a moment and retry.")
+	end
 	if not okDecode or type(payload) ~= "table" then
-		if code == 429 then
-			return failure("UNKNOWNHUB_RATE_LIMITED", "Too many attempts. Wait a moment and retry.")
-		end
 		return failure(
-			"UNKNOWNHUB_BAD_RESPONSE",
+			"MONOLITH_BAD_RESPONSE",
 			if code > 0 then "Key server returned HTTP " .. code .. "." else "Could not reach the key server."
 		)
 	end
+	-- Errors come as {"error": {"code", "message"}} (bad request, server error).
+	if type(payload.error) == "table" then
+		return failure(
+			if code >= 500 then "MONOLITH_BAD_RESPONSE" else tostring(payload.error.code or "MONOLITH_BAD_RESPONSE"),
+			tostring(payload.error.message or ("Key server returned HTTP " .. code .. "."))
+		)
+	end
 
+	-- Fields the rest of the lib reads.
+	payload.keyType = payload.tier
+	payload.premium = payload.tier == "premium"
+	if type(payload.expiresIn) == "number" then
+		payload.keySecondsRemaining = payload.expiresIn
+	end
 	if payload.valid == true then
-		local ticket, expiresAt, seconds = ticketFrom(payload)
-		if not ticketLooksSigned(ticket) then
-			return failure("KEY_TICKET_MISSING", "Key server did not return a signed unlock ticket.")
-		end
-		if seconds ~= nil and seconds <= 0 then
-			return failure("KEY_TICKET_EXPIRED", "Key unlock ticket expired. Try again.")
-		end
-		payload.ticket, payload.unlockTicket = ticket, ticket
-		payload.ticketExpiresAt, payload.ticketSecondsRemaining = expiresAt, seconds
 		return true, payload
 	end
-
-	local hasCode = type(payload.code) == "string" and payload.code ~= ""
-	local errorText = if type(payload.error) == "string" and payload.error ~= "" then payload.error else nil
-	if not hasCode then
-		-- A JSON error body from a 429/5xx is a server problem, not a wrong key.
-		if code == 429 then
-			payload.code = "UNKNOWNHUB_RATE_LIMITED"
-		elseif code >= 500 then
-			payload.code = "UNKNOWNHUB_BAD_RESPONSE"
-			payload.message = payload.message or ("Key server returned HTTP " .. code .. ".")
-		else
-			payload.code = errorText or "KEY_INVALID"
-		end
+	if type(payload.code) ~= "string" or payload.code == "" then
+		payload.code = "invalid_key"
 	end
 	if type(payload.message) ~= "string" or payload.message == "" then
-		payload.message = errorText or payload.code
+		payload.message = payload.code
 	end
 	return false, payload
 end
@@ -238,23 +244,21 @@ local BAD = Theme.Colors.Error
 function Backend.Describe(status)
 	local code = string.lower(trim(type(status) == "table" and status.code or ""))
 	local message = type(status) == "table" and status.message or nil
-	if code == "key_empty" then
+	local hasMessage = type(message) == "string" and message ~= ""
+	if code == "key_empty" or code == "missing_key" then
 		return "Enter a key first.", BAD
-	elseif code == "unknownhub_target_id_missing" or code == "unknownhub_script_id_missing" or code == "missing_script_id" then
-		return "ScriptId or ProjectId is missing.", BAD
-	elseif code == "unknownhub_request_unavailable" or code == "unknownhub_request_failed" or code == "unknownhub_bad_response" then
-		return tostring(message or "Key verification failed."), WARN
-	elseif code == "unknownhub_rate_limited" or code == "rate_limited" or code == "too_many_requests" then
+	elseif code == "monolith_rate_limited" or code == "rate_limited" then
 		return "Too many attempts. Wait a moment and retry.", WARN
-	elseif code == "script_disabled" then
-		return "The owner has temporarily disabled the script.", WARN
-	elseif code == "script_unknown" then
-		return "Script is not registered.", WARN
-	elseif code == "key_expired" or code == "expired" then
-		return "Key expired. Get a new one and retry.", WARN
-	elseif code == "key_incorrect" or code == "key_invalid" or code == "invalid_key" then
-		return "Invalid key.", BAD
-	elseif type(message) == "string" and message ~= "" then
+	elseif string.sub(code, 1, 9) == "monolith_" then
+		return tostring(message or "Key verification failed."), WARN
+	elseif code == "expired" then
+		-- The API's own wording says which kind of key ran out and what to do.
+		return if hasMessage then message else "Key expired. Get a new one and retry.", WARN
+	elseif code == "banned" then
+		return if hasMessage then message else "This key is banned.", BAD
+	elseif code == "invalid_key" or code == "key_invalid" then
+		return if hasMessage then message else "Invalid key.", BAD
+	elseif hasMessage then
 		return message, BAD
 	end
 	return "Invalid key.", BAD
@@ -309,37 +313,27 @@ function Backend.IsPremium(meta)
 	return kind == "premium"
 end
 
+-- Shares the key with your script: getgenv().MonolithKey and getgenv().Monolith
+-- ({ key, premium, tier, expiresIn, getKey() }), also on _G and shared, and as
+-- UILib.Key / UILib.GetKey(). UnknownHubKey is still set as an alias so older
+-- scripts keep working.
 function Backend.Publish(library, key, meta)
 	local premium = Backend.IsPremium(meta)
-	local ticket, expiresAt, seconds = ticketFrom(meta)
+	local info = if type(meta) == "table" then meta else {}
 
 	local function update(store)
 		if type(store) ~= "table" then
 			return
 		end
-		store.UnknownHubKey, store.unknownHubKey, store.unknownhub_key = key, key, key
-		if ticket ~= "" then
-			store.UnknownHubTicket, store.unknownHubTicket, store.unknownhub_ticket = ticket, ticket, ticket
-		end
-		if expiresAt ~= "" then
-			store.UnknownHubTicketExpiresAt = expiresAt
-		end
-		if seconds ~= nil then
-			store.UnknownHubTicketSecondsRemaining = seconds
-		end
-		local hub = if type(store.UnknownHub) == "table" then store.UnknownHub else {}
-		store.UnknownHub = hub
-		hub.key, hub.Key, hub.script_key, hub.scriptKey, hub.license_key, hub.licenseKey, hub.value = key, key, key, key, key, key, key
-		if ticket ~= "" then
-			hub.ticket, hub.Ticket, hub.unlock_ticket, hub.unlockTicket = ticket, ticket, ticket, ticket
-		end
-		if expiresAt ~= "" then
-			hub.ticketExpiresAt, hub.unlockTicketExpiresAt = expiresAt, expiresAt
-		end
-		if seconds ~= nil then
-			hub.ticketSecondsRemaining = seconds
-		end
-		hub.premium, hub.Premium, hub.keyType = premium, premium, if type(meta) == "table" then meta.keyType else nil
+		store.MonolithKey = key
+		store.UnknownHubKey = key
+		local hub = if type(store.Monolith) == "table" then store.Monolith else {}
+		store.Monolith = hub
+		hub.key, hub.Key = key, key
+		hub.premium, hub.Premium = premium, premium
+		hub.tier = info.tier
+		hub.expiresIn = info.expiresIn
+		hub.keyless = info.keyless == true
 		hub.getKey = function()
 			return key
 		end
@@ -359,11 +353,8 @@ function Backend.Publish(library, key, meta)
 	end
 
 	if library then
-		library.Key, library.key, library.UnknownHubKey = key, key, key
+		library.Key, library.key = key, key
 		library.Premium = premium
-		if ticket ~= "" then
-			library.UnknownHubTicket = ticket
-		end
 		library.GetKey = function()
 			return key
 		end

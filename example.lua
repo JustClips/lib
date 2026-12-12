@@ -7,8 +7,7 @@ local Window = UILib:CreateWindow({
 	KeySystem = true,
 	Key = "blackbox",
 	PremiumKeys = { "blackbox-premium" },
-	PremiumLink = "https://unknownhub.win/premium",
-	GetKeyLink = "https://github.com/JustClips/lib",
+	-- Leave out Key and PremiumKeys to check real MONO- keys with the Monolith API.
 	OnClose = function()
 		print("UI closed")
 	end,

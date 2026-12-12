@@ -113,33 +113,33 @@ after it only runs once unlocked (`WaitForKey = false` turns that off).
 -- your own fixed key
 local Window = UILib:CreateWindow({ Title = "Black Box", KeySystem = true, Key = "my-key" })
 
--- UnknownHub key server
+-- Monolith keys (MONO- keys from the site, free or Premium)
 local Window = UILib:CreateWindow({
 	Title = "Black Box",
 	KeySystem = true,
-	ScriptId = "your-script-id", -- or ProjectId
 })
 ```
 
 | Option | What it does |
 | --- | --- |
 | `KeySystem = true` | Turns the key screen on |
-| `Key` | A fixed key checked locally |
-| `ScriptId` / `ProjectId` | Checks keys with the UnknownHub server instead |
-| `KeyVerifyUrl` | Server address (default `https://unknownhub.win/api/lua/key/verify`) |
-| `GetKeyLink` | Link Get Key copies (default `https://unknownhub.win/#get-key`) |
+| `Key` | A fixed key checked locally. Leave it out to check keys with the Monolith API |
+| `ApiUrl` | Monolith site address (default in `Key/Backend.lua`, `Backend.BASE_URL`). Verify, Get Key and Premium links all follow it |
+| `KeyVerifyUrl` | Override just the verify endpoint (default `ApiUrl .. "/api/v1/verify"`) |
+| `GetKeyLink` | Link Get Key copies (default `ApiUrl .. "/key"`, the free key steps) |
 | `OnGetKey(link)` | Your own Get Key action; return `true` to skip the copy |
 | `DeveloperKey` | A key that always works |
-| `KeyFolder`, `KeyStorageTag` | Where the accepted key is saved (default `UILib/key.json`) |
+| `KeyFolder`, `KeyStorageTag` | Where the accepted key is saved (default `UILib/monolith_key.json`, or `UILib/key.json` for a fixed key) |
 | `GetKeyText`, `SubmitKeyText` | Button labels |
 | `Expire` | Text for the expiry when the server gives no time (default `never`) |
 | `WaitForKey = false` | Don't pause `CreateWindow` until unlocked |
 
-- **Server check:** sends the key, script/project id, Roblox user id, place id, job id and HWID. It needs a valid response with a signed unlock ticket.
-- **Error messages:** invalid, expired, script disabled, script not registered, missing ticket, HTTP errors, no executor `request`.
+- **Server check:** `POST /api/v1/verify` with the key, Roblox id and name, place id, game (universe) id, executor name and HWID. The answer's `valid`, `code` (`ok`, `invalid_key`, `expired`, `banned`, `missing_key`), `message`, `tier` and `expiresIn` drive the card.
+- **Error messages:** the site's own message for invalid, expired and banned keys (and banned devices), plus rate limits, HTTP errors and no executor `request`.
+- **No key needed:** when the site's Key system is set to "no key", the first run without a saved key is let straight in and the card never shows.
 - **Saved key:** the accepted key is saved and checked again on the next run, so players don't retype it.
-- **For your script:** the key and ticket are published to `getgenv()`, `_G` and `shared` under the same names as the old UiLib (`UnknownHubKey`, `UnknownHubTicket`, `UnknownHub.getKey()`), and also as `UILib.Key` / `UILib.GetKey()`.
-- **Expiry:** if the server returns `keySecondsRemaining`, the bottom bar counts down and the window locks again when it runs out.
+- **For your script:** the key is published to `getgenv()`, `_G` and `shared` as `MonolithKey` and `Monolith` (`{ key, premium, tier, expiresIn, keyless, getKey() }`), and as `UILib.Key` / `UILib.GetKey()`. `UnknownHubKey` is still set as an alias for old scripts.
+- **Expiry:** the API's `expiresIn` (free keys and Premium with an end date) makes the bottom bar count down, and the window locks again when it runs out.
 - `Window.KeyVerified` tells you whether it's unlocked.
 
 **Order:** sections sort by their `Order`, and pages sort by `Order` inside
@@ -194,13 +194,12 @@ To add a module: create `UILib/Something.lua`, start it with
 
 ## Premium
 
-Premium works with the UnknownHub key system. When a key is checked, the server returns `keyType`; a `"premium"` key turns Premium on. Saved keys are re-checked with the server on every launch.
+Premium works with the Monolith key system. When a key is checked, the API returns `tier`; a `"premium"` tier turns Premium on. Saved keys are re-checked with the server on every launch.
 
 ```lua
 local Window = UILib:CreateWindow({
 	Title = "My Hub",
 	KeySystem = true,
-	ScriptId = "your-script-id",
 })
 
 Group:AddToggle({ Name = "Auto Farm+", Premium = true, Callback = function(on) end })
@@ -214,7 +213,7 @@ if UILib.IsPremium() then end
 | Key screen | A **Buy Premium** button sits between **Get Key** and **Unlock** and copies the buy link |
 | Sidebar | A **Get Premium** row with a crown sits at the bottom. Tapping it reopens the key screen so someone with a free key can enter a premium one (**Back** returns to the UI). For premium users it reads **Premium ✓** |
 | `Premium = true` on any control | Without Premium the control is dimmed with a **PREMIUM** badge, its callback never runs and it is left out of configs. Tapping it copies the buy link and shows "Premium feature, link copied". It unlocks as soon as Premium turns on |
-| `PremiumLink` | Buy link. Defaults to `https://unknownhub.win/premium` when the UnknownHub key system is used. `false` hides every premium prompt |
+| `PremiumLink` | Buy link. Defaults to the Monolith buy page (`ApiUrl .. "/profile/purchase"`) when Monolith keys are used. `false` hides every premium prompt |
 | `PremiumKeys = { ... }` | Extra keys that count as premium with a fixed `Key` (no server) |
 | `IsPremium` | `true`/`false`, or `function(result) return ... end` to decide yourself |
 | `OnBuyPremium = function(link) return true end` | Run your own buy action; return `true` to skip copying the link |
