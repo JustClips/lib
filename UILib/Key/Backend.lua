@@ -14,7 +14,7 @@ function Backend.Urls(base)
 	base = string.gsub(Backend.Trim(base or Backend.BASE_URL), "/+$", "")
 	return {
 		Verify = base .. "/api/v1/verify", -- POST {key, robloxId, robloxName, placeId, gameId, executor, hwid}
-		KeyLink = base .. "/key", -- free key steps
+		KeyLink = base .. "/", -- get a key on the site
 		PremiumLink = base .. "/profile/purchase", -- buy Premium
 	}
 end
