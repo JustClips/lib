@@ -72,8 +72,11 @@ function Page:_buildHead(options)
 	})
 	self.DescriptionLabel = Create.new("TextLabel", {
 		Name = "Description",
-		Position = UDim2.fromOffset(1, sizes.PageTitleHeight),
-		Size = UDim2.new(1, -2, 0, sizes.PageDescHeight),
+		-- Sits on the sidebar's grid: the title shares the section label's line and
+		-- the description shares the first page row's line (same top and height).
+		Position = UDim2.fromOffset(1, sizes.PageTitleHeight + sizes.ItemGap),
+		Size = UDim2.new(1, -2, 0, sizes.RowHeight),
+		TextYAlignment = Enum.TextYAlignment.Center,
 		FontFace = Theme.Fonts.PageDesc,
 		Text = "",
 		TextSize = Theme.TextSizes.PageDesc,
@@ -89,7 +92,12 @@ function Page:_layoutHead()
 	local sizes = Theme.Sizes
 	local height = 0
 	if self.Head then
-		height = sizes.PageTitleHeight + (if self.DescriptionLabel.Visible then sizes.PageDescHeight else 0) + sizes.PageHeadGap
+		-- With a description the boxes start level with the second sidebar row
+		-- (label + gap + row + gap); without one, level with the first row.
+		height = sizes.PageTitleHeight + sizes.ItemGap - 1
+		if self.DescriptionLabel.Visible then
+			height += sizes.RowHeight + sizes.ItemGap
+		end
 		self.Head.Size = UDim2.new(1, 0, 0, height)
 	end
 	for side, frame in self.Columns do

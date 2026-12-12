@@ -41,7 +41,10 @@ function Slider.new(group, options, order)
 
 	self.Label = Create.new("TextLabel", {
 		Name = "Label",
-		Size = UDim2.new(1 - sizes.SliderBarWidth, -(trailing + 6), 1, 0),
+		-- The label always gets the same share of the row; a toggle or button on the
+		-- right takes its room from the track instead, so names don't get cut and
+		-- every track starts on the same column.
+		Size = UDim2.new(1 - sizes.SliderBarWidth, -6, 1, 0),
 		FontFace = Theme.Fonts.Element,
 		Text = options.Name,
 		TextSize = Theme.TextSizes.Element,
@@ -55,7 +58,7 @@ function Slider.new(group, options, order)
 		Name = "Track",
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -trailing, 0.5, 0),
-		Size = UDim2.new(sizes.SliderBarWidth, 0, 0, sizes.SliderBarHeight),
+		Size = UDim2.new(sizes.SliderBarWidth, -trailing, 0, sizes.SliderBarHeight),
 		BackgroundColor3 = colors.Track,
 		ClipsDescendants = true,
 		Parent = self.Frame,
