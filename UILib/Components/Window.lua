@@ -19,7 +19,37 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.Touch] = true }
-local MOVE = { [Enum.UserInputType.MouseMovement] = true, [Enum.UserInputType.Touch] = true }
+local MOUSE = Enum.UserInputType.MouseButton1
+-- Pointer travel (px) before a press becomes a drag, so taps never nudge the target.
+local DRAG_THRESHOLD = 4
+-- Starting scale for the show / restore entrance (eased up to 1, no overshoot).
+local POP = 0.96
+-- Website cards: 1px white line at 8% opacity.
+local LINE_TRANSPARENCY = 0.92
+
+local function lineColor()
+	return Theme.Colors.Line or Theme.Colors.Text
+end
+
+local function popIn(uiScale, scale)
+	Motion.Apply(uiScale, { Scale = scale * POP }, false)
+	Motion.Apply(uiScale, { Scale = scale }, true)
+end
+
+-- Rounds only the outer corners of a bar: a UICorner rounds all four, then a square
+-- strip of the same color re-squares the edge that meets the window body.
+local function roundOuter(bar, radius, top)
+	Create.new("UICorner", { CornerRadius = UDim.new(0, radius), Parent = bar })
+	Create.new("Frame", {
+		Name = "Square",
+		AnchorPoint = Vector2.new(0, if top then 1 else 0),
+		Position = UDim2.fromScale(0, if top then 1 else 0),
+		Size = UDim2.new(1, 0, 0, radius),
+		BackgroundColor3 = bar.BackgroundColor3,
+		ZIndex = 0,
+		Parent = bar,
+	})
+end
 
 local Window = {}
 
@@ -52,12 +82,24 @@ function Window.new(options, library)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(options.Width or sizes.WindowWidth, options.Height or sizes.WindowHeight),
 		BackgroundColor3 = colors.Box,
-		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = self.Gui,
 	})
+	local radius = sizes.WindowRadius or 8
+	Create.new("UICorner", { CornerRadius = UDim.new(0, radius), Parent = self.Frame })
+	self.Stroke = Create.new("UIStroke", {
+		Color = lineColor(),
+		Transparency = LINE_TRANSPARENCY,
+		Thickness = 1,
+		Parent = self.Frame,
+	})
+	-- The key gate turns the window body transparent and draws its own card; hide the shell edge then.
+	self.Frame:GetPropertyChangedSignal("BackgroundTransparency"):Connect(function()
+		self.Stroke.Enabled = self.Frame.BackgroundTransparency < 1
+	end)
 	self._fullSize = self.Frame.Size
 	self._baseScale = options.Scale or Theme.Scale
+	self._scale = self._baseScale
 	self.UIScale = Create.new("UIScale", { Scale = self._baseScale, Parent = self.Frame })
 
 	local top = sizes.HeaderHeight + 1
@@ -68,16 +110,15 @@ function Window.new(options, library)
 		Name = "Header",
 		Size = UDim2.new(1, 0, 0, sizes.HeaderHeight),
 		BackgroundColor3 = colors.Bar,
-		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = self.Frame,
 	})
+	roundOuter(self.Header, radius, true)
 	Create.new("Frame", {
 		Name = "Line",
 		Position = UDim2.new(0, 0, 1, 0),
 		Size = UDim2.new(1, 0, 0, 1),
 		BackgroundColor3 = colors.Divider,
-		BorderSizePixel = 0,
 		Parent = self.Header,
 	})
 
@@ -114,15 +155,22 @@ function Window.new(options, library)
 			Parent = button,
 		})
 		Icons.Apply(image, icon)
+		local function hover(on, animate)
+			Motion.Apply(button, { BackgroundTransparency = if on then 0 else 1 }, animate)
+			Motion.Apply(image, { ImageColor3 = if on then colors.Text else colors.Muted }, animate)
+		end
 		button.MouseEnter:Connect(function()
-			Motion.Apply(button, { BackgroundTransparency = 0 }, true)
-			Motion.Apply(image, { ImageColor3 = colors.Text }, true)
+			hover(true, true)
 		end)
 		button.MouseLeave:Connect(function()
-			Motion.Apply(button, { BackgroundTransparency = 1 }, true)
-			Motion.Apply(image, { ImageColor3 = colors.Muted }, true)
+			hover(false, true)
 		end)
-		button.Activated:Connect(onClick)
+		button.Activated:Connect(function()
+			-- The click hides the header (minimize) or the window, so MouseLeave never
+			-- arrives; clear the hover now or it is stuck on when the window returns.
+			hover(false, false)
+			onClick()
+		end)
 		return button
 	end
 
@@ -139,22 +187,23 @@ function Window.new(options, library)
 		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.new(1, 0, 0, sizes.BottomHeight),
 		BackgroundColor3 = colors.Bar,
-		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = self.Frame,
 	})
+	roundOuter(self.Bottom, radius, false)
 	Create.new("Frame", {
 		Name = "Line",
 		Position = UDim2.fromOffset(0, -1),
 		Size = UDim2.new(1, 0, 0, 1),
 		BackgroundColor3 = colors.Divider,
-		BorderSizePixel = 0,
 		Parent = self.Bottom,
 	})
+	-- Left half only: the key expiry label ("expires never") owns the right half with
+	-- the same edge inset, so the two never overlap.
 	self.Footer = Create.new("TextLabel", {
 		Name = "Footer",
 		Position = UDim2.fromOffset(textX, 0),
-		Size = UDim2.new(1, -textX * 2, 1, 0),
+		Size = UDim2.new(0.5, -textX, 1, 0),
 		FontFace = Theme.Fonts.Footer,
 		Text = options.Footer or "",
 		TextSize = Theme.TextSizes.Footer,
@@ -174,7 +223,6 @@ function Window.new(options, library)
 		Position = UDim2.fromOffset(sizes.SidebarWidth - 1, top),
 		Size = UDim2.new(0, 1, 1, -middle),
 		BackgroundColor3 = colors.Divider,
-		BorderSizePixel = 0,
 		ZIndex = 2,
 		Parent = self.Frame,
 	})
@@ -270,9 +318,11 @@ function Window:_fit()
 		local size = self._fullSize
 		scale = math.min(scale, screen.X * margin / size.X.Offset, screen.Y * margin / size.Y.Offset)
 	end
-	self.UIScale.Scale = scale
+	self._scale = scale
+	-- Instant set through Motion so a running show/restore tween can't overwrite it.
+	Motion.Apply(self.UIScale, { Scale = scale }, false)
 	if self.MiniBar then
-		self.MiniBar.UIScale.Scale = scale
+		Motion.Apply(self.MiniBar.UIScale, { Scale = scale }, false)
 	end
 end
 
@@ -284,9 +334,17 @@ function Window:SetVisible(visible)
 	if not visible then
 		self.Search:_hide()
 	end
-	self.Frame.Visible = visible and not self.Minimized
+	local showFrame = visible and not self.Minimized
+	if showFrame and not self.Frame.Visible then
+		popIn(self.UIScale, self._scale)
+	end
+	self.Frame.Visible = showFrame
 	if self.MiniBar then
-		self.MiniBar.Visible = visible and self.Minimized == true
+		local showMini = visible and self.Minimized == true
+		if showMini and not self.MiniBar.Visible then
+			popIn(self.MiniBar.UIScale, self._scale)
+		end
+		self.MiniBar.Visible = showMini
 	end
 end
 
@@ -309,7 +367,7 @@ function Window:_buildToggleButton()
 		ZIndex = 10,
 		Parent = self.Gui,
 		Create.new("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create.new("UIStroke", { Color = colors.Divider, Thickness = 1 }),
+		Create.new("UIStroke", { Color = lineColor(), Transparency = LINE_TRANSPARENCY, Thickness = 1 }),
 	})
 	local icon = Create.new("ImageLabel", {
 		Name = "Icon",
@@ -321,6 +379,18 @@ function Window:_buildToggleButton()
 		Parent = button,
 	})
 	Icons.Apply(icon, "layout-grid")
+
+	-- Touch has no hover: give the press itself a quiet surface change.
+	button.InputBegan:Connect(function(input)
+		if PRESS[input.UserInputType] then
+			Motion.Apply(button, { BackgroundColor3 = colors.Selected }, true)
+		end
+	end)
+	button.InputEnded:Connect(function(input)
+		if PRESS[input.UserInputType] then
+			Motion.Apply(button, { BackgroundColor3 = colors.Bar }, true)
+		end
+	end)
 
 	local drag = self:_makeDraggable({ button }, button)
 	button.Activated:Connect(function()
@@ -417,6 +487,9 @@ function Window:Destroy()
 	for _, page in self.Pages do
 		for _, group in page.Groups do
 			for _, element in group.Elements do
+				if type(element.Destroy) == "function" then
+					pcall(element.Destroy, element)
+				end
 				element.Callback = nil
 				element.Value = nil
 			end
@@ -434,16 +507,15 @@ function Window:_makeDraggable(handles, target)
 	target = target or self.Frame
 	local state = { Moved = false }
 	local dragInput, startPointer, startPosition
+	-- Global input listeners live only while a drag is in progress.
+	local live = {}
 
-	for _, handle in handles do
-		handle.InputBegan:Connect(function(input)
-			if PRESS[input.UserInputType] and not dragInput then
-				dragInput = input
-				startPointer = input.Position
-				startPosition = target.Position
-				state.Moved = false
-			end
-		end)
+	local function stop()
+		dragInput = nil
+		for _, connection in live do
+			connection:Disconnect()
+		end
+		table.clear(live)
 	end
 
 	local function clamp(value, size, screen)
@@ -453,34 +525,46 @@ function Window:_makeDraggable(handles, target)
 		return math.clamp(value, size / 2, screen - size / 2)
 	end
 
-	local connections = {
-		UserInputService.InputChanged:Connect(function(input)
-			if not dragInput or not MOVE[input.UserInputType] then
+	local function move(input)
+		local delta = input.Position - startPointer
+		if not state.Moved then
+			if math.abs(delta.X) + math.abs(delta.Y) <= DRAG_THRESHOLD then
 				return
 			end
-			if input.UserInputType == Enum.UserInputType.Touch and input ~= dragInput then
-				return
-			end
-			local screen, size = self.Gui.AbsoluteSize, target.AbsoluteSize
-			local delta = input.Position - startPointer
-			if math.abs(delta.X) + math.abs(delta.Y) > 4 then
-				state.Moved = true
-			end
-			local x = clamp(startPosition.X.Scale * screen.X + startPosition.X.Offset + delta.X, size.X, screen.X)
-			local y = clamp(startPosition.Y.Scale * screen.Y + startPosition.Y.Offset + delta.Y, size.Y, screen.Y)
-			Motion.Apply(target, { Position = UDim2.fromOffset(x, y) }, true, Theme.Motion.DragDuration, Theme.Motion.DragStyle)
-		end),
-		UserInputService.InputEnded:Connect(function(input)
-			if input == dragInput or (dragInput and input.UserInputType == Enum.UserInputType.MouseButton1) then
-				dragInput = nil
-			end
-		end),
-	}
-	self.Gui.Destroying:Connect(function()
-		for _, connection in connections do
-			connection:Disconnect()
+			state.Moved = true
 		end
-	end)
+		local screen, size = self.Gui.AbsoluteSize, target.AbsoluteSize
+		local x = clamp(startPosition.X.Scale * screen.X + startPosition.X.Offset + delta.X, size.X, screen.X)
+		local y = clamp(startPosition.Y.Scale * screen.Y + startPosition.Y.Offset + delta.Y, size.Y, screen.Y)
+		Motion.Apply(target, { Position = UDim2.fromOffset(x, y) }, true, Theme.Motion.DragDuration, Theme.Motion.DragStyle)
+	end
+
+	local function begin(input)
+		if dragInput or self.Destroyed or not PRESS[input.UserInputType] then
+			return
+		end
+		dragInput = input
+		startPointer = input.Position
+		startPosition = target.Position
+		state.Moved = false
+		table.insert(live, UserInputService.InputChanged:Connect(function(changed)
+			if changed == dragInput then
+				move(changed)
+			elseif dragInput.UserInputType == MOUSE and changed.UserInputType == Enum.UserInputType.MouseMovement then
+				move(changed)
+			end
+		end))
+		table.insert(live, UserInputService.InputEnded:Connect(function(ended)
+			if ended == dragInput or (dragInput.UserInputType == MOUSE and ended.UserInputType == MOUSE) then
+				stop()
+			end
+		end))
+	end
+
+	for _, handle in handles do
+		handle.InputBegan:Connect(begin)
+	end
+	self.Gui.Destroying:Connect(stop)
 	return state
 end
 
@@ -495,8 +579,8 @@ function Window:_buildMiniBar()
 		Visible = false,
 		Parent = self.Gui,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.MiniRadius) }),
-		Create.new("UIStroke", { Color = colors.Divider, Thickness = 1 }),
-		Create.new("UIScale", { Scale = self.UIScale.Scale }),
+		Create.new("UIStroke", { Color = lineColor(), Transparency = LINE_TRANSPARENCY, Thickness = 1 }),
+		Create.new("UIScale", { Scale = self._scale }),
 	})
 
 	Create.new("TextLabel", {
@@ -521,13 +605,16 @@ function Window:_buildMiniBar()
 	})
 	Icons.Apply(icon, "maximize-2")
 
+	local function hover(on, animate)
+		Motion.Apply(self.MiniBar, { BackgroundColor3 = if on then colors.Selected else colors.Bar }, animate)
+		Motion.Apply(icon, { ImageColor3 = if on then colors.Text else colors.Muted }, animate)
+	end
+	self._miniHover = hover
 	self.MiniBar.MouseEnter:Connect(function()
-		Motion.Apply(self.MiniBar, { BackgroundColor3 = colors.Selected }, true)
-		Motion.Apply(icon, { ImageColor3 = colors.Text }, true)
+		hover(true, true)
 	end)
 	self.MiniBar.MouseLeave:Connect(function()
-		Motion.Apply(self.MiniBar, { BackgroundColor3 = colors.Bar }, true)
-		Motion.Apply(icon, { ImageColor3 = colors.Muted }, true)
+		hover(false, true)
 	end)
 
 	local drag = self:_makeDraggable({ self.MiniBar }, self.MiniBar)
@@ -550,6 +637,10 @@ function Window:Minimize()
 	end
 	self.Search:_hide()
 	self.Frame.Visible = false
+	if self.Hidden then
+		return
+	end
+	popIn(self.MiniBar.UIScale, self._scale)
 	self.MiniBar.Visible = true
 end
 
@@ -558,8 +649,14 @@ function Window:Restore()
 		return
 	end
 	self.Minimized = false
-	self.Frame.Visible = true
+	-- The bar is hidden under the pointer, so MouseLeave never fires: reset its hover.
+	self._miniHover(false, false)
 	self.MiniBar.Visible = false
+	if self.Hidden then
+		return
+	end
+	popIn(self.UIScale, self._scale)
+	self.Frame.Visible = true
 end
 
 function Window:ToggleMinimize()

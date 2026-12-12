@@ -1,7 +1,7 @@
 # UILibrary
 
-A Roblox UI library. Right now it makes one thing: a black window with sharp
-corners and a sidebar of pages, sized for phones in landscape.
+A Roblox UI library. Right now it makes one thing: a black window in the
+website's black and silver style with a sidebar of pages, sized for phones in landscape.
 
 ## Load it
 
@@ -72,7 +72,7 @@ See `example.lua` for a full example.
 | `Group:AddInput({ Name, Default, Placeholder, Numeric, Live, ClearOnFocus, Callback })` (also `AddTextBox`) | Text box on the right. `Callback(text)` runs when you finish typing and the text changed; `Live = true` runs it on every change; `Numeric = true` only allows numbers and gives a number. `:Set(v)`, `:Get()` |
 | `Group:AddColorPicker({ Name, Default, Callback })` | Colour swatch on the right; tap the row to open a saturation square, hue bar and hex box under it. `Callback(color)` gets a Color3. `:Set(color)`, `:Get()`, `:Open()`, `:Close()` |
 | `Window:Destroy()` | Same as the X: runs OnClose, clears every callback and value, disconnects input, deletes the UI. `Window.Destroyed` turns true |
-| `UILib:Notify({ Title, Text, Duration, Type })` or `UILib:Notify(title, text, duration)` | Shows a notification in the top right. `Type` is `"Success"` (green), `"Warning"` (amber), `"Error"` (red) or `"Info"` (blue): adds a matching icon and line colour; without it the line is coral. It slides in, a line at the bottom drains until it slides out, and tapping it closes it early. Up to 5 stack. Returns a handle with `:Close()` |
+| `UILib:Notify({ Title, Text, Duration, Type })` or `UILib:Notify(title, text, duration)` | Shows a notification in the top right. `Type` is `"Success"` (green), `"Warning"` (amber), `"Error"` (red) or `"Info"` (soft grey): adds a matching icon and line colour; without it the line is silver. It slides in, a line at the bottom drains until it slides out (hovering pauses it), and tapping it closes it early. Up to 5 stack. Returns a handle with `:Close()` |
 | `UILib:Destroy()` | Destroys every window this UILib made and clears notifications |
 
 ## Settings page and configs
@@ -80,7 +80,7 @@ See `example.lua` for a full example.
 Every window gets a **Settings** page at the bottom of the sidebar:
 
 - **CONFIGS:** type a **Name** and **Save**. Pick one in **Configs**, then **Load**, **Delete** or **Refresh**. **Autoload selected** loads that config automatically about 1 second after the script starts.
-- **INTERFACE:** **UI Scale** slider and **Unload UI**.
+- **INTERFACE:** **UI Scale** slider (applied when you let go), **Animations** on/off (remembered; also off when Roblox's Reduced Motion setting is on), and **Unload UI** (press twice within 3 seconds).
 - **First launch:** the script's current settings are saved as a config called **default**, and **Autoload** is switched on for it. While Auto Save is on, **default** is updated whenever something changes, so the next launch starts where you left off. Your own configs are never overwritten. Turning Autoload off is remembered.
 - **Auto Save** (on by default): every control created with a `SaveKey` is saved about a second after it changes and restored the next time the script runs, with its callback fired. Turning it off is remembered too. Files: `autosave.json` and `settings.json` in the config folder.
 
@@ -104,7 +104,7 @@ Configs are JSON files, so they need an executor with `writefile`, `readfile` an
 
 ## Key system
 
-Same logic and the same card design as the old UiLib. While locked, only the
+Same logic as the old UiLib, with a card that matches the website's /key page. While locked, only the
 key card shows (KEY SYSTEM, key box, status line, **Get Key** and **Unlock**);
 drag it by the card to move it. A valid key expands it into the full UI. `CreateWindow` waits until the key is accepted, so code
 after it only runs once unlocked (`WaitForKey = false` turns that off).
@@ -183,7 +183,7 @@ UILib/
     Input.lua            text box row, optional numbers-only
   Key/
     Backend.lua          key check against the server, saving, publishing, clipboard
-    Gate.lua             key card (old UiLib design, draggable), lock/unlock, expiry countdown
+    Gate.lua             key card (website /key design, draggable), lock/unlock, expiry countdown
   Vendor/Lucide/         icon sheet data from lucide-roblox (MIT + ISC)
 ```
 
@@ -223,7 +223,8 @@ if UILib.IsPremium() then end
 
 ## Rules
 
-- The window has sharp corners. Only the selected page highlight is rounded, and it slides between pages.
+- The design matches the website: pure black, near-black cards with a thin white-8% line, silver as the only accent, Builder Sans for text and Roboto Mono for small uppercase labels. The window has 8px rounded corners; the selected page highlight slides between pages.
+- Locked Premium controls are dimmed with a silver PREMIUM badge on the right edge; the dim covers only the row, never an open dropdown or colour picker.
 - No CanvasGroup.
 - No metatables. Objects are plain tables; `Util/Object` copies a class's methods onto each new one.
 - Animations go through `Motion.lua`. Speed and easing live in `Theme.Motion`.

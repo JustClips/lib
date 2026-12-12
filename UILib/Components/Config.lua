@@ -1,6 +1,7 @@
 local import = ...
 local Files = import("Util/Files")
 local Object = import("Util/Object")
+local Motion = import("Motion")
 
 local Config = {}
 
@@ -9,6 +10,9 @@ local AUTOSAVE = "autosave.json"
 local PREFS = "settings.json"
 local DEFAULT = "default"
 local GROUPS = "__groups"
+-- Autosave waits this long after the last change, so a slider drag or a config
+-- load writes once instead of once per step.
+local AUTOSAVE_DELAY = 1
 
 function Config.new(window, options)
 	local folder = options.ConfigFolder or ("UILib/configs/" .. Files.Clean(options.Title or "UILib"))
@@ -17,6 +21,9 @@ function Config.new(window, options)
 	self.Prefs = if type(prefs) == "table" then prefs else {}
 	if self.Prefs.AutoSave == false then
 		self.AutoSave = false
+	end
+	if self.Prefs.Motion == false then
+		Motion.Enabled = false
 	end
 	local stored = Files.ReadJson(folder .. "/" .. AUTOSAVE)
 	self.Stored = if type(stored) == "table" then stored else {}
@@ -146,17 +153,28 @@ function Config:Restore(element)
 	end
 end
 
+-- One pending timer at most: every call just pushes the deadline back.
 function Config:QueueAutosave()
-	if not self.AutoSave then
+	if not self.AutoSave or self.Window.Destroyed then
 		return
 	end
-	self._token += 1
-	local token = self._token
-	task.delay(1, function()
-		if self._token == token then
+	self._due = os.clock() + AUTOSAVE_DELAY
+	if self._pending then
+		return
+	end
+	self._pending = true
+	local function check()
+		local left = self._due - os.clock()
+		if left > 0.05 and not self.Window.Destroyed then
+			task.delay(left, check)
+			return
+		end
+		self._pending = false
+		if not self.Window.Destroyed then
 			self:Flush()
 		end
-	end)
+	end
+	task.delay(AUTOSAVE_DELAY, check)
 end
 
 function Config:Flush()
@@ -198,6 +216,12 @@ end
 
 function Config:SetAutoloadOff(off)
 	self.Prefs.AutoloadOff = off == true
+	self:_savePrefs()
+end
+
+function Config:SetMotion(on)
+	Motion.Enabled = on ~= false
+	self.Prefs.Motion = Motion.Enabled
 	self:_savePrefs()
 end
 
@@ -262,17 +286,28 @@ function Config:List()
 			table.insert(names, name)
 		end
 	end
+	table.sort(names, function(x, y)
+		return string.lower(x) < string.lower(y)
+	end)
 	return names
 end
 
+-- Read once and cached: this is asked on every autosave and every selection
+-- change in the Settings page, and readfile is slow on most executors.
 function Config:GetAutoload()
-	local name = Files.ReadText(self.Folder .. "/" .. AUTOLOAD)
-	name = Files.Clean(name)
-	return if name ~= "" then name else nil
+	if self._autoload == nil then
+		self._autoload = Files.Clean(Files.ReadText(self.Folder .. "/" .. AUTOLOAD))
+	end
+	return if self._autoload ~= "" then self._autoload else nil
 end
 
 function Config:SetAutoload(name)
-	return Files.WriteText(self.Folder .. "/" .. AUTOLOAD, Files.Clean(name))
+	name = Files.Clean(name)
+	local ok = Files.WriteText(self.Folder .. "/" .. AUTOLOAD, name)
+	if ok then
+		self._autoload = name
+	end
+	return ok
 end
 
 return Config

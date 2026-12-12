@@ -1,3 +1,6 @@
+local import = ...
+local Theme = import("Theme")
+
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 
@@ -6,6 +9,8 @@ local Backend = {}
 Backend.DEFAULT_VERIFY_URL = "https://unknownhub.win/api/lua/key/verify"
 Backend.DEFAULT_KEY_LINK = "https://unknownhub.win/#get-key"
 Backend.DEFAULT_PREMIUM_LINK = "https://unknownhub.win/premium"
+-- Executor request functions can hang on a dead connection; give up after this.
+Backend.REQUEST_TIMEOUT = 15
 
 local function trim(value)
 	return (string.gsub(tostring(value or ""), "^%s*(.-)%s*$", "%1"))
@@ -94,72 +99,141 @@ local function body(response)
 	return tostring(response.Body or response.body or response.ResponseBody or "")
 end
 
+-- Runs request(options) on its own thread and parks the caller until it returns
+-- or the timeout passes, so a hung request can never freeze the key card.
+local function requestWithTimeout(request, options, timeout)
+	local caller = coroutine.running()
+	local result, parked
+	task.spawn(function()
+		local ok, response = pcall(request, options)
+		if result then
+			return
+		end
+		result = { ok, response }
+		if parked then
+			task.spawn(caller)
+		end
+	end)
+	if not result then
+		local timer = task.delay(timeout, function()
+			if not result then
+				result = { false, "TIMEOUT" }
+				task.spawn(caller)
+			end
+		end)
+		parked = true
+		while not result do
+			coroutine.yield()
+		end
+		pcall(task.cancel, timer)
+	end
+	return result[1], result[2]
+end
+
+local function failure(code, message)
+	return false, { code = code, message = message }
+end
+
 function Backend.CheckRemote(verifyUrl, scriptId, projectId, key)
 	scriptId, projectId, key = trim(scriptId), trim(projectId), trim(key)
 	if scriptId == "" and projectId == "" then
-		return false, { code = "UNKNOWNHUB_TARGET_ID_MISSING", message = "ScriptId or ProjectId is missing." }
+		return failure("UNKNOWNHUB_TARGET_ID_MISSING", "ScriptId or ProjectId is missing.")
 	end
 	if key == "" then
-		return false, { code = "KEY_EMPTY", message = "Enter a key first." }
+		return failure("KEY_EMPTY", "Enter a key first.")
+	end
+	if trim(verifyUrl) == "" then
+		return failure("UNKNOWNHUB_REQUEST_UNAVAILABLE", "No key verify URL configured.")
 	end
 
 	local request = Backend.RequestFunction()
 	if not request then
-		return false, { code = "UNKNOWNHUB_REQUEST_UNAVAILABLE", message = "Executor HTTP request is unavailable." }
+		return failure("UNKNOWNHUB_REQUEST_UNAVAILABLE", "Executor HTTP request is unavailable.")
 	end
 
 	local player = Players.LocalPlayer
-	local okRequest, response = pcall(request, {
+	local okEncode, encoded = pcall(HttpService.JSONEncode, HttpService, {
+		key = key,
+		script_id = scriptId,
+		project_id = projectId,
+		roblox_user_id = if player then tostring(player.UserId) else "",
+		place_id = tostring(game.PlaceId or ""),
+		job_id = tostring(game.JobId or ""),
+		hwid = Backend.Hwid(),
+	})
+	if not okEncode then
+		return failure("UNKNOWNHUB_REQUEST_FAILED", "Could not encode the key request.")
+	end
+
+	local okRequest, response = requestWithTimeout(request, {
 		Url = verifyUrl,
 		Method = "POST",
 		Headers = { ["Content-Type"] = "application/json", ["Accept"] = "application/json" },
-		Body = HttpService:JSONEncode({
-			key = key,
-			script_id = scriptId,
-			project_id = projectId,
-			roblox_user_id = if player then tostring(player.UserId) else "",
-			place_id = tostring(game.PlaceId or ""),
-			job_id = tostring(game.JobId or ""),
-			hwid = Backend.Hwid(),
-		}),
-	})
+		Body = encoded,
+	}, Backend.REQUEST_TIMEOUT)
 	if not okRequest then
-		return false, { code = "UNKNOWNHUB_REQUEST_FAILED", message = tostring(response or "Key verification request failed.") }
+		if response == "TIMEOUT" then
+			return failure("UNKNOWNHUB_REQUEST_FAILED", "Key server timed out. Try again.")
+		end
+		-- Executors put long stack-ish text in errors; keep the status line readable.
+		local reason = trim(string.gsub(tostring(response or ""), "^.-:%d+: ", ""))
+		return failure("UNKNOWNHUB_REQUEST_FAILED", if reason ~= "" then "Request failed: " .. reason else "Could not reach the key server.")
+	end
+	if response == nil then
+		return failure("UNKNOWNHUB_REQUEST_FAILED", "Could not reach the key server.")
 	end
 
-	local okDecode, payload = pcall(HttpService.JSONDecode, HttpService, body(response))
+	local code = statusCode(response)
+	local raw = body(response)
+	local okDecode, payload = false, nil
+	if raw ~= "" then
+		okDecode, payload = pcall(HttpService.JSONDecode, HttpService, raw)
+	end
 	if not okDecode or type(payload) ~= "table" then
-		local code = statusCode(response)
-		return false, {
-			code = "UNKNOWNHUB_BAD_RESPONSE",
-			message = if code > 0 then "Key server returned HTTP " .. code .. "." else "Key server returned an invalid response.",
-		}
+		if code == 429 then
+			return failure("UNKNOWNHUB_RATE_LIMITED", "Too many attempts. Wait a moment and retry.")
+		end
+		return failure(
+			"UNKNOWNHUB_BAD_RESPONSE",
+			if code > 0 then "Key server returned HTTP " .. code .. "." else "Could not reach the key server."
+		)
 	end
 
 	if payload.valid == true then
 		local ticket, expiresAt, seconds = ticketFrom(payload)
 		if not ticketLooksSigned(ticket) then
-			return false, { code = "KEY_TICKET_MISSING", message = "Key server did not return a signed unlock ticket." }
+			return failure("KEY_TICKET_MISSING", "Key server did not return a signed unlock ticket.")
 		end
 		if seconds ~= nil and seconds <= 0 then
-			return false, { code = "KEY_TICKET_EXPIRED", message = "Key unlock ticket expired. Try again." }
+			return failure("KEY_TICKET_EXPIRED", "Key unlock ticket expired. Try again.")
 		end
 		payload.ticket, payload.unlockTicket = ticket, ticket
 		payload.ticketExpiresAt, payload.ticketSecondsRemaining = expiresAt, seconds
 		return true, payload
 	end
 
-	if type(payload.code) ~= "string" or payload.code == "" then
-		payload.code = payload.error or "KEY_INVALID"
+	local hasCode = type(payload.code) == "string" and payload.code ~= ""
+	local errorText = if type(payload.error) == "string" and payload.error ~= "" then payload.error else nil
+	if not hasCode then
+		-- A JSON error body from a 429/5xx is a server problem, not a wrong key.
+		if code == 429 then
+			payload.code = "UNKNOWNHUB_RATE_LIMITED"
+		elseif code >= 500 then
+			payload.code = "UNKNOWNHUB_BAD_RESPONSE"
+			payload.message = payload.message or ("Key server returned HTTP " .. code .. ".")
+		else
+			payload.code = errorText or "KEY_INVALID"
+		end
 	end
 	if type(payload.message) ~= "string" or payload.message == "" then
-		payload.message = payload.error or payload.code
+		payload.message = errorText or payload.code
 	end
 	return false, payload
 end
 
-local WARN = Color3.fromRGB(255, 188, 120)
-local BAD = Color3.fromRGB(255, 160, 160)
+-- Status tones for the key card: monochrome, red only for real errors.
+local WARN = Theme.Colors.GroupTitle
+local BAD = Theme.Colors.Error
 
 function Backend.Describe(status)
 	local code = string.lower(trim(type(status) == "table" and status.code or ""))
@@ -170,6 +244,8 @@ function Backend.Describe(status)
 		return "ScriptId or ProjectId is missing.", BAD
 	elseif code == "unknownhub_request_unavailable" or code == "unknownhub_request_failed" or code == "unknownhub_bad_response" then
 		return tostring(message or "Key verification failed."), WARN
+	elseif code == "unknownhub_rate_limited" or code == "rate_limited" or code == "too_many_requests" then
+		return "Too many attempts. Wait a moment and retry.", WARN
 	elseif code == "script_disabled" then
 		return "The owner has temporarily disabled the script.", WARN
 	elseif code == "script_unknown" then

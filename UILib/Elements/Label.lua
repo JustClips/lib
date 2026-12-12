@@ -43,10 +43,9 @@ end
 
 function Label:SetColor(color)
 	local colors = Theme.Colors
-	if color == "Muted" then
-		color = colors.Muted
-	elseif color == "Accent" then
-		color = colors.Accent
+	if type(color) == "string" and typeof(colors[color]) == "Color3" then
+		-- "Muted", "Accent", and any other Theme colour name ("Success", "Warning", "Error").
+		color = colors[color]
 	elseif typeof(color) ~= "Color3" then
 		color = colors.ElementText
 	end

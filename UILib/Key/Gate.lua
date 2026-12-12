@@ -7,9 +7,42 @@ local Object = import("Util/Object")
 
 local Gate = {}
 
-local BAD = Color3.fromRGB(255, 160, 160)
-local WARN = Color3.fromRGB(255, 188, 120)
-local PULSE = Color3.fromRGB(200, 90, 90)
+-- Card styling, matched to the website's /key page: near-black card with a
+-- 1px white stroke at 8% opacity, mono eyebrow, white primary button, ghost
+-- secondary buttons. Everything comes from Theme so it follows the palette.
+local colors = Theme.Colors
+local CARD = {
+	-- The card fill is white multiplied by a vertical gradient (#0e0f11 -> #08090a).
+	GradientTop = colors.Search,
+	GradientBottom = colors.Bar,
+	Line = colors.Text,
+	LineTransparency = 0.92,
+	FieldLineTransparency = 0.9,
+	FieldFocusTransparency = 0.72,
+	Text = colors.Text,
+	TextDim = colors.Muted,
+	TextMuted = colors.SectionLabel,
+	Input = colors.Box,
+	Primary = colors.Accent,
+	PrimaryHover = colors.Text,
+	PrimaryText = colors.OnAccent,
+	Ghost = colors.Hover,
+	GhostText = colors.ElementText,
+	GhostTextHover = colors.ElementTextHover,
+	Neutral = colors.Muted,
+	Error = colors.Error,
+	Success = colors.Success,
+	Radius = 8,
+	ControlRadius = 6,
+	Pad = 16,
+	Width = 376,
+	Height = 188,
+	PopScale = 0.96,
+}
+
+-- Status tones: monochrome, except true errors and successes.
+local NEUTRAL, BAD, GOOD = CARD.Neutral, CARD.Error, CARD.Success
+local WARN = colors.GroupTitle
 
 local function first(options, ...)
 	for index = 1, select("#", ...) do
@@ -75,6 +108,9 @@ function Gate.new(window, options, library)
 	local savedKey = trim(if type(saved) == "table" then saved.key or saved.value else saved)
 	if savedKey ~= "" then
 		self.Input.Text = savedKey
+	end
+	if savedKey ~= "" and self.Mode ~= "remote" then
+		-- Fixed keys check instantly, so a valid saved key never shows the card.
 		local ok, meta = self:_validate(savedKey)
 		if ok then
 			self:_accept(savedKey, meta, false)
@@ -83,23 +119,36 @@ function Gate.new(window, options, library)
 	if not self.Unlocked then
 		self:_lock(false)
 	end
+	if savedKey ~= "" and self.Mode == "remote" then
+		-- A remote check is an HTTP request: run it off the constructor's thread so the
+		-- window is parented and drawn (card showing "Checking saved key...") meanwhile.
+		self:_setBusy(true)
+		self:_status("Checking saved key...", NEUTRAL)
+		task.spawn(function()
+			local okCall, ok, meta = pcall(self._validate, self, savedKey)
+			if not okCall then
+				ok, meta = false, { code = "UNKNOWNHUB_REQUEST_FAILED", message = "Key check failed: " .. tostring(ok) }
+			end
+			if self.Window.Destroyed or self.Unlocked then
+				return
+			end
+			self:_setBusy(false)
+			if ok then
+				self:_accept(savedKey, meta, true)
+			else
+				local text, color = Backend.Describe(meta)
+				self:_status(text, color)
+			end
+		end)
+	end
 	return self
 end
 
-local CARD = {
-	Background = Color3.fromRGB(22, 22, 22),
-	Line = Color3.fromRGB(29, 29, 29),
-	Text = Color3.fromRGB(229, 229, 229),
-	TextDim = Color3.fromRGB(150, 150, 150),
-	TextMuted = Color3.fromRGB(100, 100, 100),
-	Input = Color3.fromRGB(28, 28, 28),
-	GetButton = Color3.fromRGB(32, 32, 32),
-	GetButtonHover = Color3.fromRGB(42, 42, 42),
-	Submit = Color3.fromRGB(45, 25, 30),
-	SubmitHover = Color3.fromRGB(60, 30, 38),
-}
-
 function Gate:_build(getKeyText)
+	local fonts, pad = Theme.Fonts, CARD.Pad
+	local width = math.min(CARD.Width, Theme.Sizes.KeyWidth - 16)
+	local height = math.min(CARD.Height, Theme.Sizes.KeyHeight - 16)
+
 	self.Frame = Create.new("Frame", {
 		Name = "KeyGateRoot",
 		Size = UDim2.fromScale(1, 1),
@@ -113,108 +162,159 @@ function Gate:_build(getKeyText)
 		Name = "KeyGateCard",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(360, 176),
-		BackgroundColor3 = CARD.Background,
-		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(width, height),
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		Parent = self.Frame,
-		Create.new("UICorner", { CornerRadius = UDim.new(0, 6) }),
-		Create.new("UIStroke", { Color = CARD.Line, Transparency = 0.25 }),
+		Create.new("UICorner", { CornerRadius = UDim.new(0, CARD.Radius) }),
+		Create.new("UIGradient", {
+			Color = ColorSequence.new(CARD.GradientTop, CARD.GradientBottom),
+			Rotation = 90,
+		}),
+		Create.new("UIStroke", {
+			Color = CARD.Line,
+			Transparency = CARD.LineTransparency,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
+	})
+	self.CardScale = Create.new("UIScale", { Scale = 1, Parent = self.Card })
+
+	Create.new("TextLabel", {
+		Name = "Eyebrow",
+		Position = UDim2.fromOffset(pad, pad),
+		Size = UDim2.new(1, -pad * 2, 0, 12),
+		FontFace = fonts.Mono,
+		Text = "KEY SYSTEM",
+		TextSize = 10,
+		TextColor3 = CARD.TextMuted,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Parent = self.Card,
 	})
 
 	Create.new("TextLabel", {
 		Name = "Title",
-		Position = UDim2.fromOffset(18, 14),
-		Size = UDim2.new(1, -36, 0, 22),
-		Font = Enum.Font.GothamBold,
-		Text = "KEY SYSTEM",
+		Position = UDim2.fromOffset(pad, pad + 16),
+		Size = UDim2.new(1, -pad * 2, 0, 20),
+		FontFace = fonts.Title,
+		Text = "Unlock access",
 		TextSize = 18,
 		TextColor3 = CARD.Text,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = self.Card,
 	})
 
 	Create.new("TextLabel", {
 		Name = "Subtitle",
-		Position = UDim2.fromOffset(18, 38),
-		Size = UDim2.new(1, -36, 0, 18),
-		Font = Enum.Font.GothamMedium,
+		Position = UDim2.fromOffset(pad, pad + 36),
+		Size = UDim2.new(1, -pad * 2, 0, 16),
+		FontFace = fonts.Element,
 		Text = "Enter your key to unlock the window.",
-		TextSize = 11,
+		TextSize = 12,
 		TextColor3 = CARD.TextDim,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = self.Card,
 	})
 
 	self.Input = Create.new("TextBox", {
 		Name = "KeyInput",
-		Position = UDim2.fromOffset(18, 72),
-		Size = UDim2.new(1, -36, 0, 34),
+		Position = UDim2.fromOffset(pad, pad + 64),
+		Size = UDim2.new(1, -pad * 2, 0, 32),
 		BackgroundColor3 = CARD.Input,
-		BorderSizePixel = 0,
 		ClearTextOnFocus = false,
 		ClipsDescendants = true,
-		Font = Enum.Font.GothamMedium,
+		FontFace = fonts.Mono,
 		PlaceholderText = "Enter key here",
 		PlaceholderColor3 = CARD.TextMuted,
 		Text = "",
 		TextColor3 = CARD.Text,
-		TextSize = 13,
+		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		Parent = self.Card,
-		Create.new("UICorner", { CornerRadius = UDim.new(0, 4) }),
-		Create.Padding(10, 10),
+		Create.new("UICorner", { CornerRadius = UDim.new(0, CARD.ControlRadius) }),
+		Create.Padding(12, 12),
 	})
-	self.InputStroke = Create.new("UIStroke", { Color = CARD.Line, Transparency = 0.45, Parent = self.Input })
+	self.InputStroke = Create.new("UIStroke", {
+		Color = CARD.Line,
+		Transparency = CARD.FieldLineTransparency,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = self.Input,
+	})
+	self.Input.Focused:Connect(function()
+		self._focused = true
+		if not self._pulsing then
+			Motion.Apply(self.InputStroke, { Color = CARD.Line, Transparency = CARD.FieldFocusTransparency }, true)
+		end
+	end)
 
 	self.Status = Create.new("TextLabel", {
 		Name = "Status",
-		Position = UDim2.fromOffset(18, 109),
-		Size = UDim2.new(1, -36, 0, 14),
-		Font = Enum.Font.GothamMedium,
+		Position = UDim2.fromOffset(pad, pad + 100),
+		Size = UDim2.new(1, -pad * 2, 0, 16),
+		FontFace = fonts.Element,
 		Text = "",
-		TextSize = 10,
-		TextColor3 = CARD.TextDim,
+		TextSize = 11,
+		TextColor3 = NEUTRAL,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = self.Card,
 	})
 
-	local function button(name, text, anchorX, position, background, hover, stroke, strokeTransparency, textColor)
+	local function button(name, text, anchorX, position, primary)
+		local idle = {
+			BackgroundColor3 = if primary then CARD.Primary else CARD.Ghost,
+			BackgroundTransparency = if primary then 0 else 1,
+			TextColor3 = if primary then CARD.PrimaryText else CARD.GhostText,
+		}
+		local hover = {
+			BackgroundColor3 = if primary then CARD.PrimaryHover else CARD.Ghost,
+			BackgroundTransparency = 0,
+			TextColor3 = if primary then CARD.PrimaryText else CARD.GhostTextHover,
+		}
 		local frame = Create.new("TextButton", {
 			Name = name,
-			AnchorPoint = Vector2.new(anchorX, 0),
+			AnchorPoint = Vector2.new(anchorX, 1),
 			Position = position,
-			Size = UDim2.new(0.5, -23, 0, 30),
-			BackgroundColor3 = background,
-			BorderSizePixel = 0,
-			Font = Enum.Font.GothamMedium,
+			Size = UDim2.new(0.5, -(pad + 4), 0, 32),
+			BackgroundColor3 = idle.BackgroundColor3,
+			BackgroundTransparency = idle.BackgroundTransparency,
+			FontFace = fonts.Value,
 			Text = text,
-			TextColor3 = textColor,
-			TextSize = 11,
+			TextColor3 = idle.TextColor3,
+			TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Selectable = false,
 			Parent = self.Card,
-			Create.new("UICorner", { CornerRadius = UDim.new(0, 4) }),
-			Create.new("UIStroke", {
-				Color = stroke,
-				Transparency = strokeTransparency,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			}),
+			Create.new("UICorner", { CornerRadius = UDim.new(0, CARD.ControlRadius) }),
 		})
+		if not primary then
+			Create.new("UIStroke", {
+				Color = CARD.Line,
+				Transparency = CARD.FieldLineTransparency,
+				Thickness = 1,
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+				Parent = frame,
+			})
+		end
 		frame.MouseEnter:Connect(function()
-			Motion.Apply(frame, { BackgroundColor3 = hover }, true)
+			Motion.Apply(frame, hover, true)
 		end)
 		frame.MouseLeave:Connect(function()
-			Motion.Apply(frame, { BackgroundColor3 = background }, true)
+			Motion.Apply(frame, idle, true)
 		end)
 		return frame
 	end
 
-	self.GetButton = button("GetKeyButton", getKeyText, 0, UDim2.new(0, 18, 1, -50),
-		CARD.GetButton, CARD.GetButtonHover, CARD.Line, 0.4, CARD.Text)
-	self.SubmitButton = button("SubmitKeyButton", self.SubmitText, 1, UDim2.new(1, -18, 1, -50),
-		CARD.Submit, CARD.SubmitHover, Theme.Colors.Accent, 0.35, Color3.new(1, 1, 1))
+	-- Ghost on the left, primary on the right; both sit `pad` from the card edges.
+	self.GetButton = button("GetKeyButton", getKeyText, 0, UDim2.new(0, pad, 1, -pad), false)
+	self.SubmitButton = button("SubmitKeyButton", self.SubmitText, 1, UDim2.new(1, -pad, 1, -pad), true)
 	if self.Window.PremiumLink ~= "" then
-		self.PremiumButton = button("BuyPremiumButton", "Buy Premium", 0.5, UDim2.new(0.5, 0, 1, -50),
-			CARD.GetButton, CARD.GetButtonHover, Theme.Colors.Accent, 0.55, Theme.Colors.Accent)
-		local third = UDim2.new(1 / 3, -52 / 3, 0, 30)
+		self.PremiumButton = button("BuyPremiumButton", "Buy Premium", 0.5, UDim2.new(0.5, 0, 1, -pad), false)
+		-- Three equal columns with 8px gaps: (width - 2*pad - 2*8) / 3.
+		local third = UDim2.new(1 / 3, -(pad * 2 + 16) / 3, 0, 32)
 		self.GetButton.Size, self.PremiumButton.Size, self.SubmitButton.Size = third, third, third
 		self.PremiumButton.Activated:Connect(function()
 			self:BuyPremium()
@@ -233,12 +333,25 @@ function Gate:_build(getKeyText)
 		self:TryUnlock()
 	end)
 	self.Input.FocusLost:Connect(function(enterPressed)
+		self._focused = false
+		if not self._pulsing then
+			Motion.Apply(self.InputStroke, { Color = CARD.Line, Transparency = CARD.FieldLineTransparency }, true)
+		end
 		if enterPressed then
 			self:TryUnlock()
 		end
 	end)
 
 	self.Window:_makeDraggable({ self.Card })
+
+	-- Wake any Wait() callers if the window goes away before unlocking.
+	self._waiters = {}
+	self.Frame.Destroying:Connect(function()
+		self:_wake()
+	end)
+	self.Window:OnClose(function()
+		self:_wake()
+	end)
 
 	if self.Mode == "remote" and self.ScriptId == "" and self.ProjectId == "" then
 		self:_status("ScriptId or ProjectId is missing.", BAD)
@@ -252,20 +365,31 @@ function Gate:_buildExpiry()
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -(sizes.SidebarPadX + sizes.ItemPadX), 0, 0),
 		Size = UDim2.new(0.5, 0, 1, 0),
-		FontFace = Theme.Fonts.Element,
+		FontFace = Theme.Fonts.Footer,
 		RichText = true,
 		Text = "",
 		TextSize = Theme.TextSizes.Footer,
 		TextColor3 = Theme.Colors.SectionLabel,
 		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		Parent = window.Bottom,
 	})
+	self:_tickExpiry()
+end
 
+-- The countdown only ticks while there is a deadline; otherwise the label is static.
+function Gate:_startTicker()
+	self:_tickExpiry()
+	if self._ticking or not self.Deadline then
+		return
+	end
+	self._ticking = true
 	task.spawn(function()
-		while self.ExpiryLabel.Parent and not window.Destroyed do
-			self:_tickExpiry()
+		while self.Deadline and self.ExpiryLabel.Parent and not self.Window.Destroyed do
 			task.wait(1)
+			self:_tickExpiry()
 		end
+		self._ticking = false
 	end)
 end
 
@@ -281,25 +405,48 @@ function Gate:_tickExpiry()
 		else
 			value = Backend.FormatDuration(remaining)
 		end
+	elseif self._expired then
+		value = "expired"
 	else
 		value = tostring(self.ExpireText or "never")
 	end
+	local label = self.ExpiryLabel
+	if not label or not label.Parent then
+		return
+	end
 	local accent = "#" .. string.upper(Theme.Colors.Accent:ToHex())
-	self.ExpiryLabel.Text = string.format('expires <font color="%s">%s</font>', accent, value)
+	local text = string.format('expires <font color="%s">%s</font>', accent, value)
+	if label.Text ~= text then
+		label.Text = text
+	end
 end
 
 function Gate:_status(text, color)
 	self.Status.Text = tostring(text or "")
-	self.Status.TextColor3 = color or CARD.TextDim
+	self.Status.TextColor3 = color or NEUTRAL
 end
 
 function Gate:_pulse(color)
-	Motion.Apply(self.InputStroke, { Color = color, Transparency = 0.1 }, true)
-	task.delay(0.3, function()
-		if self.InputStroke.Parent then
-			Motion.Apply(self.InputStroke, { Color = CARD.Line, Transparency = 0.45 }, true)
+	self._pulseId = (self._pulseId or 0) + 1
+	local id = self._pulseId
+	self._pulsing = true
+	Motion.Apply(self.InputStroke, { Color = color, Transparency = 0.2 }, true)
+	task.delay(0.6, function()
+		if self._pulseId ~= id or not self.InputStroke.Parent then
+			return
 		end
+		self._pulsing = false
+		Motion.Apply(self.InputStroke, {
+			Color = CARD.Line,
+			Transparency = if self._focused then CARD.FieldFocusTransparency else CARD.FieldLineTransparency,
+		}, true)
 	end)
+end
+
+function Gate:_setBusy(busy, label)
+	self.Busy = busy
+	self.SubmitButton.Text = if busy then (label or "Checking...") else self.SubmitText
+	self.Input.TextEditable = not busy
 end
 
 function Gate:_validate(key)
@@ -323,29 +470,38 @@ function Gate:_validate(key)
 end
 
 function Gate:TryUnlock()
-	if self.Busy or self.Unlocked then
+	if self.Busy or self.Unlocked or self.Window.Destroyed then
 		return false
 	end
 	local key = Backend.Trim(self.Input.Text)
 	if key == "" then
 		self:_status("Enter a key first.", BAD)
-		self:_pulse(PULSE)
+		self:_pulse(BAD)
 		return false
 	end
 
-	self.Busy = true
+	-- Remote checks yield on HTTP. Callers are button/FocusLost handlers, which run on
+	-- their own threads, and Busy blocks re-entry while the request is in flight.
+	self:_setBusy(true)
 	if self.Mode == "remote" then
-		self.SubmitButton.Text = "Checking..."
-		self:_status("Checking key...", Theme.Colors.Accent)
+		self:_status("Checking key...", NEUTRAL)
 	end
-	local ok, meta = self:_validate(key)
-	self.Busy = false
-	self.SubmitButton.Text = self.SubmitText
+	local okCall, ok, meta = pcall(self._validate, self, key)
+	if self.Window.Destroyed then
+		return false
+	end
+	self:_setBusy(false)
+	if not okCall then
+		ok, meta = false, { code = "UNKNOWNHUB_REQUEST_FAILED", message = "Key check failed: " .. tostring(ok) }
+	end
+	if self.Unlocked then
+		return ok == true
+	end
 
 	if not ok then
 		local text, color = Backend.Describe(meta)
 		self:_status(text, color)
-		self:_pulse(PULSE)
+		self:_pulse(BAD)
 		return false
 	end
 
@@ -370,6 +526,7 @@ function Gate:_accept(key, meta, animate)
 
 	local remaining = Backend.KeySecondsRemaining(meta)
 	self.Deadline = if remaining then os.clock() + math.max(0, remaining) else nil
+	self._expired = false
 	self.Meta = meta
 	self.Key = key
 	if self.Upgrading then
@@ -378,6 +535,7 @@ function Gate:_accept(key, meta, animate)
 	end
 	self.Window:_setPremium(meta)
 	self:_unlock(animate)
+	self:_startTicker()
 end
 
 function Gate:GetKey()
@@ -390,7 +548,7 @@ function Gate:GetKey()
 	if self.Link == "" then
 		self:_status("No key link configured.", BAD)
 	elseif Backend.CopyToClipboard(self.Link) then
-		self:_status("Key link copied to clipboard.", Theme.Colors.Accent)
+		self:_status("Key link copied to clipboard.", GOOD)
 	else
 		self:_status("Clipboard unavailable: " .. self.Link, WARN)
 	end
@@ -405,7 +563,7 @@ function Gate:BuyPremium()
 		end
 	end
 	if Backend.CopyToClipboard(link) then
-		self:_status("Premium link copied. A premium key skips the free key.", Theme.Colors.Accent)
+		self:_status("Premium link copied. A premium key skips the free key.", GOOD)
 	else
 		self:_status("Clipboard unavailable: " .. link, WARN)
 	end
@@ -419,7 +577,7 @@ function Gate:Upgrade()
 	self.Input.Text = ""
 	self.GetButton.Text = "Back"
 	self:_lock(true)
-	self:_status("Enter your premium key, or tap Buy Premium.", Theme.Colors.Accent)
+	self:_status("Enter your premium key, or tap Buy Premium.", NEUTRAL)
 end
 
 function Gate:CancelUpgrade()
@@ -438,9 +596,11 @@ function Gate:Expire()
 		self.GetButton.Text = self.GetKeyText
 	end
 	self.Deadline = nil
+	self._expired = true
 	self.Input.Text = ""
-	self:_status("Key expired. Get a new one and retry.", WARN)
 	self:_lock(true)
+	self:_status("Key expired. Get a new one and retry.", WARN)
+	self:_tickExpiry()
 end
 
 function Gate:_setChrome(visible)
@@ -458,25 +618,54 @@ end
 
 function Gate:_lock(animate)
 	local sizes = Theme.Sizes
+	local wasOpen = self.Frame.Visible
 	self.Unlocked = false
 	self.Window.KeyVerified = false
 	self:_setChrome(false)
 	self.Frame.Visible = true
 	Motion.Apply(self.Window.Frame, { Size = UDim2.fromOffset(sizes.KeyWidth, sizes.KeyHeight) }, animate)
+	if not wasOpen then
+		-- Open: the window morphs down to the key size while the card settles in from
+		-- a slight scale. Motion.Apply cancels any running close/open tween first.
+		if animate and Motion.Enabled then
+			self.CardScale.Scale = CARD.PopScale
+		end
+		Motion.Apply(self.CardScale, { Scale = 1 }, animate)
+	end
 end
 
 function Gate:_unlock(animate)
 	self.Unlocked = true
 	self.Window.KeyVerified = true
+	-- Close: hide the card at once (no half-faded card over the chrome) and let the
+	-- window grow back to full size, revealing the chrome through ClipsDescendants.
+	Motion.Apply(self.CardScale, { Scale = 1 }, false)
 	self.Frame.Visible = false
 	self:_status("")
 	self:_setChrome(true)
 	Motion.Apply(self.Window.Frame, { Size = self.Window._fullSize }, animate)
+	self:_wake()
+end
+
+function Gate:_wake()
+	local waiters = self._waiters
+	if not waiters or #waiters == 0 then
+		return
+	end
+	self._waiters = {}
+	for _, thread in waiters do
+		if coroutine.status(thread) == "suspended" then
+			task.spawn(thread)
+		end
+	end
 end
 
 function Gate:Wait()
-	while not self.Unlocked and not self.Window.Destroyed do
-		task.wait()
+	-- Event-driven: parks the caller until _unlock or the window is destroyed,
+	-- instead of polling every frame.
+	while not self.Unlocked and not self.Window.Destroyed and self.Frame.Parent do
+		table.insert(self._waiters, coroutine.running())
+		coroutine.yield()
 	end
 	if not self.Unlocked then
 		error("UILib: the key window was closed before the key was verified", 0)

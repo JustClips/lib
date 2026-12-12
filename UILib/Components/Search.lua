@@ -8,6 +8,8 @@ local Object = import("Util/Object")
 local UserInputService = game:GetService("UserInputService")
 
 local PRESS = { [Enum.UserInputType.MouseButton1] = true, [Enum.UserInputType.Touch] = true }
+-- Inner rows sit inside 4px of padding, so their corners follow the outer radius.
+local INSET = 4
 
 local Search = {}
 
@@ -22,7 +24,7 @@ end
 
 function Search.new(window)
 	local sizes, colors = Theme.Sizes, Theme.Colors
-	local self = Object({ Window = window, _rows = {} }, Search)
+	local self = Object({ Window = window, _rows = {}, _results = {}, _count = 0, _connections = {} }, Search)
 
 	self.Frame = Create.new("Frame", {
 		Name = "Search",
@@ -30,25 +32,32 @@ function Search.new(window)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(sizes.SearchWidth, sizes.SearchHeight),
 		BackgroundColor3 = colors.Search,
-		BorderSizePixel = 0,
 		Parent = window.Header,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.SearchRadius) }),
 	})
+	self._boxStroke = Create.new("UIStroke", {
+		Color = colors.GroupStroke,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = self.Frame,
+	})
 
-	local icon = Create.new("ImageLabel", {
+	local iconPad = math.floor((sizes.SearchHeight - sizes.SearchIconSize) / 2) + 1
+	self._icon = Create.new("ImageLabel", {
 		Name = "Icon",
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 8, 0.5, 0),
+		Position = UDim2.new(0, iconPad, 0.5, 0),
 		Size = UDim2.fromOffset(sizes.SearchIconSize, sizes.SearchIconSize),
 		ImageColor3 = colors.Muted,
 		Parent = self.Frame,
 	})
-	Icons.Apply(icon, "search")
+	Icons.Apply(self._icon, "search")
 
+	local textX = iconPad + sizes.SearchIconSize + 6
 	self.Box = Create.new("TextBox", {
 		Name = "Input",
-		Position = UDim2.fromOffset(sizes.SearchIconSize + 14, 0),
-		Size = UDim2.new(1, -(sizes.SearchIconSize + 20), 1, 0),
+		Position = UDim2.fromOffset(textX, 0),
+		Size = UDim2.new(1, -(textX + iconPad), 1, 0),
 		BackgroundTransparency = 1,
 		ClearTextOnFocus = false,
 		ClipsDescendants = true,
@@ -69,43 +78,74 @@ function Search.new(window)
 		Size = UDim2.fromOffset(sizes.ResultsWidth, 0),
 		BackgroundColor3 = colors.Results,
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Visible = false,
 		ZIndex = 10,
 		Parent = window.Frame,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.SearchRadius) }),
-		Create.Padding(4, 4, 4, 4),
+		Create.Padding(INSET, INSET, INSET, INSET),
 		Create.List(Enum.FillDirection.Vertical, 0),
 	})
 
-	self._stroke = Create.new("UIStroke", { Color = colors.Divider, Thickness = 1, Transparency = 1, Parent = self.Results })
+	self._stroke = Create.new("UIStroke", {
+		Color = colors.GroupStroke,
+		Thickness = 1,
+		Transparency = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = self.Results,
+	})
 	self._token = 0
 	self.Shown = false
+
+	local function focusStyle(focused)
+		Motion.Apply(self._boxStroke, { Color = if focused then colors.CheckBorder else colors.GroupStroke }, true)
+		Motion.Apply(self._icon, { ImageColor3 = if focused then colors.HoverText else colors.Muted }, true)
+	end
 
 	self.Box:GetPropertyChangedSignal("Text"):Connect(function()
 		self:_update()
 	end)
 	self.Box.Focused:Connect(function()
+		focusStyle(true)
 		self:_update()
 	end)
 	self.Box.FocusLost:Connect(function(enterPressed)
-		if enterPressed and self._first then
-			self:_open(self._first)
+		focusStyle(false)
+		if enterPressed then
+			local result = self._results[self._active or 1]
+			if result and result.Page then
+				self:_open(result)
+			end
 		end
 	end)
 
-	local connection = UserInputService.InputBegan:Connect(function(input)
-		if PRESS[input.UserInputType] and self.Shown then
+	table.insert(self._connections, UserInputService.InputBegan:Connect(function(input)
+		if not self.Shown then
+			return
+		end
+		if PRESS[input.UserInputType] then
 			task.defer(function()
-				if not inside(self.Results, input.Position) and not inside(self.Frame, input.Position) then
+				if self.Shown and not inside(self.Results, input.Position) and not inside(self.Frame, input.Position) then
 					self:_hide()
 				end
 			end)
+		elseif input.UserInputType == Enum.UserInputType.Keyboard and self.Box:IsFocused() then
+			local key = input.KeyCode
+			if key == Enum.KeyCode.Down then
+				self:_move(1)
+			elseif key == Enum.KeyCode.Up then
+				self:_move(-1)
+			elseif key == Enum.KeyCode.Escape then
+				self:_hide()
+			end
 		end
-	end)
+	end))
 	self.Frame.Destroying:Connect(function()
-		connection:Disconnect()
+		for _, connection in self._connections do
+			connection:Disconnect()
+		end
+		table.clear(self._connections)
+		self._token += 1
 	end)
 
 	return self
@@ -146,31 +186,47 @@ function Search:Find(query)
 	return results
 end
 
+-- Rows are pooled: typing only rewrites text and visibility, so the list never
+-- flickers and a row under the cursor keeps its hover state between keystrokes.
 function Search:_clear()
 	for _, row in self._rows do
-		row:Destroy()
+		row.Frame.Visible = false
+		row.Result = nil
 	end
-	table.clear(self._rows)
+	self._count = 0
+	self._active = nil
+	table.clear(self._results)
 end
 
 function Search:_update()
-	self._first = nil
 	local query = string.match(self.Box.Text, "^%s*(.-)%s*$")
 	if query == "" then
 		self:_hide()
 		return
 	end
 
-	self:_clear()
-	local results = self:Find(query)
-	self._first = results[1]
-	for index = 1, math.min(#results, Theme.Sizes.MaxResults) do
-		table.insert(self._rows, self:_row(results[index], index))
+	local found = self:Find(query)
+	local count = math.min(#found, Theme.Sizes.MaxResults)
+	table.clear(self._results)
+	for index = 1, count do
+		self._results[index] = found[index]
 	end
-	if #results == 0 then
-		table.insert(self._rows, self:_row({ Text = "No results", Path = "" }, 1))
+
+	if count == 0 then
+		self:_fill(1, { Text = "No results", Path = "" })
+		count = 1
+	else
+		for index = 1, count do
+			self:_fill(index, found[index])
+		end
 	end
-	self:_show(#self._rows)
+	for index = count + 1, #self._rows do
+		self._rows[index].Frame.Visible = false
+		self._rows[index].Result = nil
+	end
+	self._count = count
+	self:_setActive(if self._results[1] then 1 else nil, false)
+	self:_show(count)
 end
 
 function Search:_show(count)
@@ -181,7 +237,7 @@ function Search:_show(count)
 		self.Results.Visible = true
 	end
 	Motion.Apply(self.Results, {
-		Size = UDim2.fromOffset(sizes.ResultsWidth, count * sizes.ResultHeight + 8),
+		Size = UDim2.fromOffset(sizes.ResultsWidth, count * sizes.ResultHeight + INSET * 2),
 		Position = UDim2.new(0.5, 0, 0, sizes.HeaderHeight + 4),
 		BackgroundTransparency = 0,
 	}, true)
@@ -196,76 +252,121 @@ function Search:_hide()
 	self.Shown = false
 	self._token += 1
 	local token = self._token
+	local animate = Motion.Enabled
 	Motion.Apply(self.Results, {
 		Size = UDim2.fromOffset(sizes.ResultsWidth, 0),
 		Position = UDim2.new(0.5, 0, 0, sizes.HeaderHeight + 4 - sizes.ResultsSlide),
 		BackgroundTransparency = 1,
-	}, true)
-	Motion.Apply(self._stroke, { Transparency = 1 }, true)
-	task.delay(Theme.Motion.Duration, function()
-		if self._token == token then
+	}, animate)
+	Motion.Apply(self._stroke, { Transparency = 1 }, animate)
+
+	local function finish()
+		-- A newer show/hide (or Destroy) bumps the token, so a stale close never
+		-- hides a list that was reopened while it was still closing.
+		if self._token == token and self.Results.Parent then
 			self.Results.Visible = false
 			self:_clear()
 		end
-	end)
+	end
+	if animate then
+		Motion.Delay(Theme.Motion.Duration, finish)
+	else
+		finish()
+	end
 end
 
-function Search:_row(result, order)
+function Search:_move(step)
+	local count = #self._results
+	if count == 0 then
+		return
+	end
+	local index = ((self._active or 0) + step - 1) % count + 1
+	self:_setActive(index, true)
+end
+
+function Search:_setActive(index, animate)
+	local colors = Theme.Colors
+	self._active = index
+	for i, row in self._rows do
+		local on = i == index and row.Result ~= nil
+		Motion.Apply(row.Frame, { BackgroundTransparency = if on then 0 else 1 }, animate)
+		if row.Result then
+			Motion.Apply(row.Name, { TextColor3 = if on then colors.Text else colors.ElementText }, animate)
+		end
+	end
+end
+
+function Search:_fill(index, result)
+	local row = self._rows[index] or self:_row(index)
+	local colors = Theme.Colors
+	row.Result = if result.Page then result else nil
+	row.Name.Text = result.Text
+	row.Name.TextColor3 = if result.Page then colors.ElementText else colors.Muted
+	row.Path.Text = string.upper(result.Path)
+	row.Frame.BackgroundTransparency = 1
+	row.Frame.Visible = true
+	return row
+end
+
+function Search:_row(index)
 	local sizes, colors = Theme.Sizes, Theme.Colors
-	local row = Create.new("TextButton", {
+	local frame = Create.new("TextButton", {
 		Name = "Result",
-		LayoutOrder = order,
+		LayoutOrder = index,
 		Size = UDim2.new(1, 0, 0, sizes.ResultHeight),
 		BackgroundColor3 = colors.ResultHover,
 		BackgroundTransparency = 1,
+		ZIndex = 10,
 		Parent = self.Results,
-		Create.new("UICorner", { CornerRadius = UDim.new(0, 4) }),
+		Create.new("UICorner", { CornerRadius = UDim.new(0, math.max(sizes.SearchRadius - INSET, 3)) }),
 		Create.Padding(8, 8),
 	})
 
-	Create.new("TextLabel", {
+	local name = Create.new("TextLabel", {
 		Name = "Name",
-		Size = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.new(0.55, -4, 1, 0),
 		FontFace = Theme.Fonts.Element,
-		Text = result.Text,
 		TextSize = Theme.TextSizes.Element,
-		TextColor3 = if result.Page then colors.Text else colors.Muted,
+		TextColor3 = colors.ElementText,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = row,
+		ZIndex = 10,
+		Parent = frame,
 	})
 
-	Create.new("TextLabel", {
+	local path = Create.new("TextLabel", {
 		Name = "Path",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0.5, -6, 1, 0),
-		FontFace = Theme.Fonts.Element,
-		Text = result.Path,
+		Size = UDim2.new(0.45, -4, 1, 0),
+		FontFace = Theme.Fonts.Mono,
 		TextSize = Theme.TextSizes.ResultPath,
-		TextColor3 = colors.Muted,
+		TextColor3 = colors.SectionLabel,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = row,
+		ZIndex = 10,
+		Parent = frame,
 	})
 
-	if result.Page then
-		row.MouseEnter:Connect(function()
-			Motion.Apply(row, { BackgroundTransparency = 0 }, true)
-		end)
-		row.MouseLeave:Connect(function()
-			Motion.Apply(row, { BackgroundTransparency = 1 }, true)
-		end)
-		row.Activated:Connect(function()
-			self:_open(result)
-		end)
-	end
+	local row = { Frame = frame, Name = name, Path = path }
+	self._rows[index] = row
+
+	frame.MouseEnter:Connect(function()
+		if row.Result and self._active ~= index then
+			self:_setActive(index, true)
+		end
+	end)
+	frame.Activated:Connect(function()
+		if row.Result then
+			self:_open(row.Result)
+		end
+	end)
 	return row
 end
 
 function Search:_open(result)
+	self:_hide()
 	self.Box.Text = ""
 	self.Box:ReleaseFocus()
-	self:_update()
 	self.Window:SelectPage(result.Page.Name)
 	if result.Group then
 		if result.Group.Collapsed then

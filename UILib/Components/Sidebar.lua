@@ -5,6 +5,12 @@ local Create = import("Util/Create")
 local Section = import("Components/Section")
 local Object = import("Util/Object")
 
+-- Extra air above a section label that follows other rows, so sections read as
+-- groups (4px grid). Falls back until Theme.Sizes.SectionGap exists.
+local function sectionGap()
+	return Theme.Sizes.SectionGap or 8
+end
+
 local Sidebar = {}
 
 function Sidebar.new(window)
@@ -30,7 +36,6 @@ function Sidebar.new(window)
 		Name = "Highlight",
 		Size = UDim2.new(1, 0, 0, sizes.RowHeight),
 		BackgroundColor3 = Theme.Colors.Selected,
-		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 1,
 		Parent = self.List,
@@ -48,8 +53,18 @@ function Sidebar.new(window)
 		layout,
 	})
 
+	-- Adding many pages fires this once per page; coalesce into one deferred pass.
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		if self._pending then
+			return
+		end
+		self._pending = true
 		task.defer(function()
+			self._pending = false
+			if not self.Items.Parent then
+				return
+			end
+			self:_spaceSections()
 			if self._selected then
 				self:Highlight(self._selected, false)
 			end
@@ -62,10 +77,46 @@ end
 function Sidebar:Highlight(button, animate)
 	self._selected = button
 	local frame = button.Frame
-	local scale = if frame.AbsoluteSize.Y > 0 then frame.AbsoluteSize.Y / Theme.Sizes.RowHeight else 1
-	local y = (frame.AbsolutePosition.Y - self.Items.AbsolutePosition.Y) / scale
-	self.HighlightFrame.Visible = true
-	Motion.Apply(self.HighlightFrame, { Position = UDim2.fromOffset(0, y) }, animate)
+	if not frame.Parent then
+		return
+	end
+	local rowHeight = Theme.Sizes.RowHeight
+	local scale = if frame.AbsoluteSize.Y > 0 then frame.AbsoluteSize.Y / rowHeight else 1
+	local y = math.floor((frame.AbsolutePosition.Y - self.Items.AbsolutePosition.Y) / scale + 0.5)
+	local highlight = self.HighlightFrame
+	if not highlight.Visible then
+		-- First selection: place it, never slide in from the top of the list.
+		highlight.Visible = true
+		animate = false
+	elseif y == self._goalY then
+		-- Same target (e.g. a layout re-check while the slide is still running):
+		-- leave the running tween alone instead of snapping it to the end.
+		return
+	end
+	self._goalY = y
+	Motion.Apply(highlight, { Position = UDim2.fromOffset(0, y) }, animate)
+end
+
+-- Section labels: mono, uppercase, muted, with a gap above every label that is
+-- not the first thing in the list.
+function Sidebar:_spaceSections()
+	local sizes = Theme.Sizes
+	for _, section in self.Sections do
+		local label = section.Label
+		if label and label.Visible then
+			local first = true
+			for _, child in self.Items:GetChildren() do
+				if child ~= label and child:IsA("GuiObject") and child.Visible and child.LayoutOrder < label.LayoutOrder then
+					first = false
+					break
+				end
+			end
+			local height = sizes.SectionLabelHeight + (if first then 0 else sectionGap())
+			if label.Size.Y.Offset ~= height then
+				label.Size = UDim2.new(1, 0, 0, height)
+			end
+		end
+	end
 end
 
 function Sidebar:AddSection(options)
@@ -82,7 +133,15 @@ function Sidebar:AddSection(options)
 			order = self._autoOrder
 		end
 		section = Section.new(self, options, order)
+		local label = section.Label
+		if label then
+			label.Text = string.upper(label.Text)
+			label.FontFace = Theme.Fonts.SectionLabel
+			label.TextColor3 = Theme.Colors.SectionLabel
+			label.TextYAlignment = Enum.TextYAlignment.Bottom
+		end
 		self.Sections[options.Name] = section
+		self:_spaceSections()
 	end
 	return section
 end

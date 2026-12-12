@@ -9,19 +9,25 @@ local Section = {}
 
 function Section.new(sidebar, options, order)
 	local self = Object({ Sidebar = sidebar, Name = options.Name, Order = order, _pageCount = 0 }, Section)
+	local sizes = Theme.Sizes
+	-- Breathing room above every section after the first, so a new label does
+	-- not sit 2px under the previous section's last page row.
+	local gap = if order > 1 then sizes.SectionGap or 8 else 0
 
 	self.Label = Create.new("TextLabel", {
 		Name = "Section_" .. options.Name,
 		LayoutOrder = order * SLOT,
-		Size = UDim2.new(1, 0, 0, Theme.Sizes.SectionLabelHeight),
+		Size = UDim2.new(1, 0, 0, sizes.SectionLabelHeight + gap),
 		FontFace = Theme.Fonts.SectionLabel,
-		Text = options.Name,
+		-- Mono eyebrow, uppercase like the website. self.Name keeps its casing.
+		Text = string.upper(options.Name),
 		TextSize = Theme.TextSizes.SectionLabel,
 		TextColor3 = Theme.Colors.SectionLabel,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		Visible = options.Name ~= "" and options.ShowLabel ~= false,
 		Parent = sidebar.Items,
-		Create.Padding(Theme.Sizes.ItemPadX, 0, 0, Theme.Sizes.SectionLabelPadBottom),
+		Create.Padding(sizes.ItemPadX, sizes.ItemPadX, 0, sizes.SectionLabelPadBottom),
 	})
 
 	return self

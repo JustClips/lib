@@ -57,66 +57,121 @@ function Slider.new(group, options, order)
 		Position = UDim2.new(1, -trailing, 0.5, 0),
 		Size = UDim2.new(sizes.SliderBarWidth, 0, 0, sizes.SliderBarHeight),
 		BackgroundColor3 = colors.Track,
-		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = self.Frame,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.SliderRadius) }),
 	})
 
+	-- The value sits in the same column as the Input/Dropdown text (left, DropdownPad in).
+	local function valueLabel(name, color, zindex, parent)
+		return Create.new("TextLabel", {
+			Name = name,
+			Size = UDim2.fromScale(1, 1),
+			FontFace = Theme.Fonts.SliderValue,
+			TextSize = Theme.TextSizes.SliderValue,
+			TextColor3 = color,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = zindex,
+			Parent = parent,
+			Create.Padding(sizes.DropdownPad, sizes.DropdownPad),
+		})
+	end
+
+	-- Plain text on the dark track.
+	self.ValueLabel = valueLabel("Value", colors.Text, 1, self.Track)
+
+	-- The silver fill clips a second, dark copy of the value, so the part of the text
+	-- that sits on the fill stays legible (OnAccent) and the rest stays white.
 	self.Fill = Create.new("Frame", {
 		Name = "Fill",
 		Size = UDim2.fromScale(0, 1),
 		BackgroundColor3 = colors.Accent,
-		BorderSizePixel = 0,
-		ZIndex = 1,
+		ClipsDescendants = true,
+		ZIndex = 2,
 		Parent = self.Track,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.SliderRadius) }),
 	})
+	self.FillValueLabel = valueLabel("Value", colors.OnAccent, 3, self.Fill)
 
-	self.ValueLabel = Create.new("TextLabel", {
-		Name = "Value",
-		Size = UDim2.fromScale(1, 1),
-		FontFace = Theme.Fonts.SliderValue,
-		TextSize = Theme.TextSizes.SliderValue,
-		TextColor3 = colors.Text,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 2,
-		Parent = self.Track,
-	})
+	-- Keep the dark copy as wide as the track so both copies line up exactly; driven by
+	-- the fill's own Size so it follows tweens without a per-frame loop.
+	local function syncFillLabel()
+		local alpha = self.Fill.Size.X.Scale
+		self.FillValueLabel.Size = UDim2.fromScale(if alpha > 0.001 then 1 / alpha else 1000, 1)
+	end
+	self.Fill:GetPropertyChangedSignal("Size"):Connect(syncFillLabel)
+	syncFillLabel()
 
-	local dragging = false
-	local function slideTo(x, dragging)
+	-- Drag state. Move/end listeners only exist while a drag is in progress.
+	local drag = nil -- { Input, Connections, Scrolls }
+	local function slideTo(x, live)
 		local track = self.Track
 		local alpha = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-		self:_set(self.Min + alpha * (self.Max - self.Min), true, dragging)
+		self:_set(self.Min + alpha * (self.Max - self.Min), true, live)
+	end
+
+	local function stopDrag()
+		local current = drag
+		if not current then
+			return
+		end
+		drag = nil
+		for _, connection in current.Connections do
+			connection:Disconnect()
+		end
+		-- Give scrolling back only to frames this drag locked, restoring their own state.
+		for scroller, enabled in current.Scrolls do
+			if scroller.Parent then
+				scroller.ScrollingEnabled = enabled
+			end
+		end
+	end
+
+	local function lockScroll()
+		local scrolls = {}
+		local parent = self.Frame.Parent
+		while parent do
+			if parent:IsA("ScrollingFrame") then
+				scrolls[parent] = parent.ScrollingEnabled
+				parent.ScrollingEnabled = false
+			end
+			parent = parent.Parent
+		end
+		return scrolls
 	end
 
 	self.Track.InputBegan:Connect(function(input)
-		if PRESS[input.UserInputType] then
-			dragging = true
-			Parts.LockScroll(self.Frame, true)
-			slideTo(input.Position.X, false)
+		if not PRESS[input.UserInputType] or input.UserInputState ~= Enum.UserInputState.Begin then
+			return
 		end
+		stopDrag()
+		local touch = input.UserInputType == Enum.UserInputType.Touch
+		local current = { Input = input, Scrolls = lockScroll(), Connections = {} }
+		drag = current
+		current.Connections = {
+			UserInputService.InputChanged:Connect(function(changed)
+				if drag ~= current or not MOVE[changed.UserInputType] then
+					return
+				end
+				-- A touch drag only follows the finger that started it.
+				if touch and changed ~= input then
+					return
+				end
+				if not touch and changed.UserInputType ~= Enum.UserInputType.MouseMovement then
+					return
+				end
+				slideTo(changed.Position.X, true)
+			end),
+			UserInputService.InputEnded:Connect(function(ended)
+				if ended == input or (not touch and ended.UserInputType == input.UserInputType) then
+					stopDrag()
+				end
+			end),
+		}
+		slideTo(input.Position.X, false)
 	end)
 
-	local connections = {
-		UserInputService.InputChanged:Connect(function(input)
-			if dragging and MOVE[input.UserInputType] then
-				slideTo(input.Position.X, true)
-			end
-		end),
-		UserInputService.InputEnded:Connect(function(input)
-			if dragging and PRESS[input.UserInputType] then
-				dragging = false
-				Parts.LockScroll(self.Frame, false)
-			end
-		end),
-	}
-	self.Frame.Destroying:Connect(function()
-		for _, connection in connections do
-			connection:Disconnect()
-		end
-	end)
+	self.Frame.Destroying:Connect(stopDrag)
 
 	Parts.Attach(self, self.Frame, options)
 	Parts.Hover(self, self.Frame, function(hovered)
@@ -132,6 +187,7 @@ function Slider:Set(value)
 end
 
 function Slider:_set(value, animate, dragging)
+	value = tonumber(value) or self.Value or self.Min
 	value = math.clamp(value, self.Min, self.Max)
 	value = self.Min + math.floor((value - self.Min) / self.Step + 0.5) * self.Step
 	value = tonumber(string.format(self._format, math.clamp(value, self.Min, self.Max)))
@@ -142,7 +198,9 @@ function Slider:_set(value, animate, dragging)
 	else
 		Motion.Apply(self.Fill, { Size = size }, animate)
 	end
-	self.ValueLabel.Text = string.format(self._format, value) .. self.Suffix
+	local text = string.format(self._format, value) .. self.Suffix
+	self.ValueLabel.Text = text
+	self.FillValueLabel.Text = text
 
 	if value ~= self.Value then
 		self.Value = value

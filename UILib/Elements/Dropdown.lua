@@ -8,6 +8,10 @@ local Object = import("Util/Object")
 
 local Dropdown = {}
 
+-- Space between the row and the open list, and the list's inner padding (4px grid).
+local PANEL_GAP = 4
+local LIST_PAD = 4
+
 function Dropdown.new(group, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local trailing = Parts.Trailing(options.Accessory)
@@ -23,19 +27,20 @@ function Dropdown.new(group, options, order)
 		_token = 0,
 	}, Dropdown)
 
+	-- The Frame is exactly one row tall while closed and grows by the list height
+	-- while open. Its height is set explicitly (no AutomaticSize, no UIListLayout)
+	-- so the open/close tween never fights a layout, and anything parented to it
+	-- with a scale size (the Premium overlay) covers the row, not a huge area.
 	self.Frame = Create.new("Frame", {
 		Name = "Dropdown_" .. options.Name,
 		LayoutOrder = order,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, sizes.ElementHeight),
 		BackgroundTransparency = 1,
 		Parent = group.Body,
-		Create.List(Enum.FillDirection.Vertical, 4),
 	})
 
 	self.Header = Create.new("TextButton", {
 		Name = "Header",
-		LayoutOrder = 1,
 		Size = UDim2.new(1, 0, 0, sizes.ElementHeight),
 		BackgroundTransparency = 1,
 		Parent = self.Frame,
@@ -87,7 +92,7 @@ function Dropdown.new(group, options, order)
 
 	self.Panel = Create.new("Frame", {
 		Name = "Options",
-		LayoutOrder = 2,
+		Position = UDim2.fromOffset(0, sizes.ElementHeight + PANEL_GAP),
 		Size = UDim2.fromScale(1, 0),
 		BackgroundColor3 = colors.Track,
 		BorderSizePixel = 0,
@@ -102,8 +107,10 @@ function Dropdown.new(group, options, order)
 		Name = "List",
 		Position = UDim2.fromOffset(0, top),
 		Size = UDim2.new(1, 0, 1, -top),
+		ScrollBarImageColor3 = colors.CheckBorder,
+		VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
 		Parent = self.Panel,
-		Create.Padding(4, 4, 4, 4),
+		Create.Padding(LIST_PAD, LIST_PAD, LIST_PAD, LIST_PAD),
 		Create.List(Enum.FillDirection.Vertical, 0),
 	})
 
@@ -124,6 +131,7 @@ function Dropdown.new(group, options, order)
 		Parent = self.List,
 	})
 
+	self.Row = self.Header
 	self.Header.Activated:Connect(function()
 		if self.Opened then
 			self:Close()
@@ -137,6 +145,18 @@ function Dropdown.new(group, options, order)
 		Motion.Apply(self.Selector, { BackgroundColor3 = if hovered then colors.TrackHover else colors.Track }, true)
 		Motion.Apply(self.Chevron, { ImageColor3 = if hovered then colors.Text else colors.Muted }, true)
 	end)
+	-- A Premium lock added while the list is open would sit over the open list:
+	-- fold it first so the lock only ever covers the row.
+	self.Frame.ChildAdded:Connect(function(child)
+		if child.Name == "PremiumLock" and self.Opened then
+			self:Close()
+		end
+	end)
+	self.Frame.Destroying:Connect(function()
+		self.Opened = false
+		self._token += 1
+	end)
+
 	self:SetOptions(options.Options or {})
 	if options.Default ~= nil then
 		self:_select(options.Default)
@@ -152,9 +172,9 @@ function Dropdown:_buildSearch()
 
 	self.SearchFrame = Create.new("Frame", {
 		Name = "Search",
-		Position = UDim2.fromOffset(4, 4),
-		Size = UDim2.new(1, -8, 0, sizes.DropdownSearchHeight),
-		BackgroundColor3 = colors.Bar,
+		Position = UDim2.fromOffset(LIST_PAD, LIST_PAD),
+		Size = UDim2.new(1, -LIST_PAD * 2, 0, sizes.DropdownSearchHeight),
+		BackgroundColor3 = colors.Search,
 		BorderSizePixel = 0,
 		Parent = self.Panel,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.DropdownRadius - 2) }),
@@ -226,20 +246,31 @@ function Dropdown:_shownCount()
 	return shown
 end
 
+-- Resizes the row Frame and the list together so the group below moves with the list.
+function Dropdown:_resize(panelHeight, animate)
+	local rowHeight = Theme.Sizes.ElementHeight
+	local frameHeight = if panelHeight > 0 then rowHeight + PANEL_GAP + panelHeight else rowHeight
+	Motion.Apply(self.Panel, { Size = UDim2.new(1, 0, 0, panelHeight) }, animate)
+	Motion.Apply(self.Frame, { Size = UDim2.new(1, 0, 0, frameHeight) }, animate)
+end
+
 function Dropdown:_layout(animate)
 	local sizes = Theme.Sizes
 	if #self.Options == 0 then
 		self.Panel.Visible = false
-		Motion.Apply(self.Panel, { Size = UDim2.fromScale(1, 0) }, animate)
+		self:_resize(0, false)
 		return
 	end
-	local rows = math.max(math.min(self:_shownCount(), sizes.MaxVisibleOptions), if self.Empty.Visible then 1 else 0)
-	local height = rows * sizes.OptionHeight + 8
+	local shown = self:_shownCount()
+	local rows = math.max(math.min(shown, sizes.MaxVisibleOptions), if self.Empty.Visible then 1 else 0)
+	local height = rows * sizes.OptionHeight + LIST_PAD * 2
 	if self.Searchable then
-		height += sizes.DropdownSearchHeight + 4
+		height += sizes.DropdownSearchHeight + LIST_PAD
 	end
+	-- Only show a scrollbar when the list actually scrolls.
+	self.List.ScrollBarThickness = if shown > sizes.MaxVisibleOptions then 2 else 0
 	self.Panel.Visible = true
-	Motion.Apply(self.Panel, { Size = UDim2.new(1, 0, 0, height) }, animate)
+	self:_resize(height, animate)
 end
 
 function Dropdown:SetOptions(list)
@@ -273,7 +304,8 @@ function Dropdown:_row(option, index)
 		Name = "Option",
 		LayoutOrder = index,
 		Size = UDim2.new(1, 0, 0, sizes.OptionHeight),
-		BackgroundColor3 = colors.OptionHover,
+		-- OptionHover matches the list's Track fill, so the hover would be invisible.
+		BackgroundColor3 = colors.TrackHover,
 		BackgroundTransparency = 1,
 		Parent = self.List,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.DropdownRadius - 2) }),
@@ -298,7 +330,8 @@ function Dropdown:_row(option, index)
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(sizes.CheckBoxIcon, sizes.CheckBoxIcon),
-			ImageColor3 = colors.Accent,
+			-- Drawn on the box's silver fill when ticked.
+			ImageColor3 = colors.OnAccent,
 			ImageTransparency = 1,
 			Parent = box,
 		})
@@ -360,12 +393,10 @@ function Dropdown:_refresh(animate)
 		end
 		Motion.Apply(row.Check, { ImageTransparency = if on then 0 else 1 }, animate)
 		if row.Box then
-			Motion.Apply(row.Label, { TextColor3 = if on then colors.Accent else colors.ElementText }, animate)
-			Motion.Apply(row.Box, { BackgroundColor3 = if on then colors.AccentSurface else colors.CheckBox }, animate)
+			Motion.Apply(row.Box, { BackgroundColor3 = if on then colors.Accent else colors.CheckBox }, animate)
 			Motion.Apply(row.Stroke, { Color = if on then colors.Accent else colors.CheckBorder }, animate)
-		else
-			Motion.Apply(row.Label, { TextColor3 = if on then colors.Text else colors.Muted }, animate)
 		end
+		Motion.Apply(row.Label, { TextColor3 = if on then colors.Text else colors.Muted }, animate)
 	end
 
 	if self.Multi then
@@ -416,28 +447,75 @@ function Dropdown:Get()
 	return if self.Multi then table.clone(self.Value) else self.Value
 end
 
+function Dropdown:_scrollToSelected()
+	local sizes = Theme.Sizes
+	if self.Multi or self:_shownCount() <= sizes.MaxVisibleOptions then
+		self.List.CanvasPosition = Vector2.zero
+		return
+	end
+	local index = 0
+	for _, row in self._rows do
+		if row.Button.Visible then
+			index += 1
+			if self._selected[row.Option] then
+				local maxY = (self:_shownCount() - sizes.MaxVisibleOptions) * sizes.OptionHeight
+				local y = math.clamp((index - 1) * sizes.OptionHeight, 0, maxY)
+				self.List.CanvasPosition = Vector2.new(0, y)
+				return
+			end
+		end
+	end
+end
+
 function Dropdown:Open()
+	if self.Locked or not self.Frame.Parent then
+		return
+	end
+	local wasOpen = self.Opened
 	self.Opened = true
 	self._token += 1
+	if not wasOpen then
+		self:_scrollToSelected()
+	end
 	self:_layout(true)
 	Motion.Apply(self.Chevron, { Rotation = 180 }, true)
 end
 
 function Dropdown:Close()
+	if not self.Opened and not self.Panel.Visible then
+		return
+	end
 	self.Opened = false
 	self._token += 1
 	local token = self._token
-	Motion.Apply(self.Panel, { Size = UDim2.fromScale(1, 0) }, true)
+	if self.SearchBox and self.SearchBox:IsFocused() then
+		self.SearchBox:ReleaseFocus()
+	end
+	self:_resize(0, true)
 	Motion.Apply(self.Chevron, { Rotation = 0 }, true)
-	task.delay(Theme.Motion.Duration, function()
-		if self._token == token then
-			self.Panel.Visible = false
-			if self.SearchBox and self.SearchBox.Text ~= "" then
-				self.SearchBox.Text = ""
-				self:Filter("")
-			end
+
+	local function finish()
+		if self._token ~= token then
+			return
 		end
-	end)
+		self.Panel.Visible = false
+		-- Setting the text runs Filter through the Text changed signal.
+		if self.SearchBox and self.SearchBox.Text ~= "" then
+			self.SearchBox.Text = ""
+		end
+	end
+	if Motion.Enabled then
+		Motion.Delay(Theme.Motion.Duration, finish)
+	else
+		finish()
+	end
+end
+
+function Dropdown:Destroy()
+	self.Opened = false
+	self._token += 1
+	self.Callback = nil
+	self.Frame:Destroy()
 end
 
 return Dropdown

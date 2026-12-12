@@ -29,63 +29,107 @@ function Premium.Prompt(window)
 	end
 end
 
+-- Dim levels for the locked overlay (Theme.Colors.Locked). Resting keeps the row
+-- readable but clearly unavailable; hover lifts the dim slightly so the row
+-- still answers the pointer.
+local LOCK_REST = 0.4
+local LOCK_HOVER = 0.55
+
+-- The row a lock should cover. Dropdowns and colour pickers keep their row in
+-- `Header` while `Frame` is an auto-sized list (row + expandable panel). An
+-- overlay parented to that list would become a layout item itself, sized to the
+-- whole frame, and grow the frame without limit: the tall empty panel.
+local function rowOf(element)
+	local header = element.Header
+	if typeof(header) == "Instance" and header:IsA("GuiObject") then
+		return header
+	end
+	return element.Frame
+end
+
 function Premium.Lock(window, element)
 	if element.Locked or not element.Frame then
 		return
 	end
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	element.Locked = true
-	local list = Create.List(Enum.FillDirection.Horizontal, 3)
-	list.VerticalAlignment = Enum.VerticalAlignment.Center
+
+	-- Collapse any open panel so nothing interactive is left outside the overlay.
+	if element.Opened and type(element.Close) == "function" then
+		pcall(element.Close, element)
+	end
 
 	local overlay = Create.new("TextButton", {
 		Name = "PremiumLock",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = colors.Group,
-		BackgroundTransparency = 0.35,
+		BackgroundColor3 = colors.Locked,
+		BackgroundTransparency = LOCK_REST,
 		ZIndex = 20,
-		Parent = element.Frame,
+		Parent = rowOf(element),
+		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.DropdownRadius) }),
 	})
+
+	local list = Create.List(Enum.FillDirection.Horizontal, 4)
+	local stroke = Create.new("UIStroke", {
+		Color = colors.SwatchStroke,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+	-- Right edge sits on the row's right edge, the same line every right-side
+	-- control (switch, track, selector, box) ends on.
 	local badge = Create.new("Frame", {
 		Name = "Badge",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0, sizes.ElementHeight / 2),
+		Position = UDim2.fromScale(1, 0.5),
 		Size = UDim2.fromOffset(0, sizes.PremiumBadgeHeight),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = colors.AccentSurface,
 		ZIndex = 21,
 		Parent = overlay,
 		Create.new("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create.Padding(6, 7),
+		Create.Padding(6, 6),
+		stroke,
 		list,
 	})
 	local icon = Create.new("ImageLabel", {
 		Name = "Icon",
 		LayoutOrder = 1,
 		Size = UDim2.fromOffset(sizes.PremiumIcon, sizes.PremiumIcon),
-		ImageColor3 = colors.Accent,
+		ImageColor3 = colors.Muted,
 		ZIndex = 22,
 		Parent = badge,
 	})
 	Icons.Apply(icon, "lock")
-	Create.new("TextLabel", {
+	local text = Create.new("TextLabel", {
 		Name = "Text",
 		LayoutOrder = 2,
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
-		FontFace = Theme.Fonts.Value,
+		FontFace = Theme.Fonts.Mono,
 		Text = "PREMIUM",
 		TextSize = Theme.TextSizes.Premium,
 		TextColor3 = colors.Accent,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		ZIndex = 22,
 		Parent = badge,
 	})
 
+	local hovered = false
+	local function paint(on)
+		if on == hovered then
+			return
+		end
+		hovered = on
+		Motion.Apply(overlay, { BackgroundTransparency = if on then LOCK_HOVER else LOCK_REST }, true)
+		Motion.Apply(stroke, { Color = if on then colors.SwatchStrokeHover else colors.SwatchStroke }, true)
+		Motion.Apply(icon, { ImageColor3 = if on then colors.Accent else colors.Muted }, true)
+		Motion.Apply(text, { TextColor3 = if on then colors.Text else colors.Accent }, true)
+	end
 	overlay.MouseEnter:Connect(function()
-		Motion.Apply(overlay, { BackgroundTransparency = 0.2 }, true)
+		paint(true)
 	end)
 	overlay.MouseLeave:Connect(function()
-		Motion.Apply(overlay, { BackgroundTransparency = 0.35 }, true)
+		paint(false)
 	end)
 	overlay.Activated:Connect(function()
 		Premium.Prompt(window)

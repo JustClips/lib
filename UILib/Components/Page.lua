@@ -77,7 +77,8 @@ function Page:_buildHead(options)
 		FontFace = Theme.Fonts.PageDesc,
 		Text = "",
 		TextSize = Theme.TextSizes.PageDesc,
-		TextColor3 = colors.Muted,
+		-- Secondary copy is the soft grey of the website, labels stay Muted.
+		TextColor3 = colors.TextSecondary or colors.GroupTitle,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = self.Head,
 	})
@@ -139,16 +140,12 @@ function Page:Reveal(group, element, scale)
 	scale = scale or 1
 	local body = self.Body
 	local offset = (group.Frame.AbsolutePosition.Y - body.AbsolutePosition.Y) / scale
-	local y = offset + body.CanvasPosition.Y - 4
-	Motion.Apply(body, { CanvasPosition = Vector2.new(0, math.max(y, 0)) }, true)
-
-	local colors, motion = Theme.Colors, Theme.Motion
-	group.Frame.BackgroundColor3 = colors.Flash
-	Motion.Apply(group.Frame, { BackgroundColor3 = colors.Group }, true, motion.FlashDuration, Enum.EasingStyle.Quad)
-	if element and element.Label then
-		element.Label.TextColor3 = colors.Accent
-		Motion.Apply(element.Label, { TextColor3 = colors.ElementText }, true, motion.FlashDuration, Enum.EasingStyle.Quad)
-	end
+	-- Clamp to the scrollable range so the tween ends where it is aimed instead
+	-- of stopping early against the canvas edge.
+	local limit = math.max((body.AbsoluteCanvasSize.Y - body.AbsoluteWindowSize.Y) / scale, 0)
+	local y = math.clamp(offset + body.CanvasPosition.Y - Theme.Sizes.GroupGap / 2, 0, limit)
+	Motion.Apply(body, { CanvasPosition = Vector2.new(0, y) }, true)
+	group:Flash(element)
 end
 
 function Page:SetSelected(on, animate)

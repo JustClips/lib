@@ -40,10 +40,15 @@ local Elements = {
 
 local Group = {}
 
+-- The website cards fade from #0d0e10 to #08090a. A UIGradient multiplies the
+-- fill, so the card keeps Theme.Colors.Group as its colour (and the search flash
+-- can still tween BackgroundColor3) while the bottom edge settles ~20% darker.
+local CARD_SHADE = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.8, 0.8, 0.8))
+
 function Group.new(column, options, order)
 	local sizes, colors = Theme.Sizes, Theme.Colors
 	local pad = sizes.GroupPad
-	local self = Object({ Name = options.Name, Elements = {}, Collapsed = false, _token = 0 }, Group)
+	local self = Object({ Name = options.Name, Elements = {}, Collapsed = false, _token = 0, _flash = 0 }, Group)
 
 	self.Frame = Create.new("Frame", {
 		Name = "Group_" .. options.Name,
@@ -51,10 +56,14 @@ function Group.new(column, options, order)
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = colors.Group,
-		BorderSizePixel = 0,
 		Parent = column,
 		Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.GroupRadius) }),
-		Create.new("UIStroke", { Color = colors.GroupStroke, Thickness = sizes.GroupStroke }),
+		Create.new("UIGradient", { Color = CARD_SHADE, Rotation = 90 }),
+		Create.new("UIStroke", {
+			Color = colors.GroupStroke,
+			Thickness = sizes.GroupStroke,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
 		Create.List(Enum.FillDirection.Vertical, 0),
 	})
 
@@ -66,14 +75,17 @@ function Group.new(column, options, order)
 		Parent = self.Frame,
 	})
 
+	-- Eyebrow style: mono face, uppercase. self.Name keeps the original casing
+	-- so search, config keys and flags are unchanged.
 	self.Title = Create.new("TextLabel", {
 		Name = "Title",
 		Position = UDim2.fromOffset(pad, 0),
 		Size = UDim2.new(1, -(pad * 2 + sizes.GroupChevron + 4), 1, 0),
 		FontFace = Theme.Fonts.GroupTitle,
-		Text = options.Name,
+		Text = string.upper(options.Name),
 		TextSize = Theme.TextSizes.GroupTitle,
 		TextColor3 = colors.GroupTitle,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = self.Header,
 	})
@@ -93,7 +105,6 @@ function Group.new(column, options, order)
 		LayoutOrder = 2,
 		Size = UDim2.new(1, 0, 0, 1),
 		BackgroundColor3 = colors.GroupLine,
-		BorderSizePixel = 0,
 		Parent = self.Frame,
 	})
 
@@ -112,6 +123,7 @@ function Group.new(column, options, order)
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
+		ZIndex = 2,
 		Parent = self.Clip,
 		Create.Padding(pad, pad, sizes.GroupPadTop, sizes.GroupPadBottom),
 		Create.List(Enum.FillDirection.Vertical, sizes.GroupItemGap),
@@ -119,9 +131,11 @@ function Group.new(column, options, order)
 
 	self.Header.MouseEnter:Connect(function()
 		Motion.Apply(self.Chevron, { ImageColor3 = colors.Text }, true)
+		Motion.Apply(self.Title, { TextColor3 = colors.Text }, true)
 	end)
 	self.Header.MouseLeave:Connect(function()
 		Motion.Apply(self.Chevron, { ImageColor3 = colors.Muted }, true)
+		Motion.Apply(self.Title, { TextColor3 = colors.GroupTitle }, true)
 	end)
 	self.Header.Activated:Connect(function()
 		self:Toggle()
@@ -134,9 +148,14 @@ function Group.new(column, options, order)
 	return self
 end
 
+-- Ratio between rendered pixels and layout offsets (the window's UIScale).
+function Group:_scale()
+	local height = self.Header.AbsoluteSize.Y
+	return if height > 0 then height / Theme.Sizes.GroupHeaderHeight else 1
+end
+
 function Group:_bodyHeight()
-	local scale = if self.Header.AbsoluteSize.Y > 0 then self.Header.AbsoluteSize.Y / Theme.Sizes.GroupHeaderHeight else 1
-	return self.Body.AbsoluteSize.Y / scale
+	return self.Body.AbsoluteSize.Y / self:_scale()
 end
 
 function Group:SetCollapsed(collapsed, animate, silent)
@@ -150,23 +169,32 @@ function Group:SetCollapsed(collapsed, animate, silent)
 	self.Collapsed = collapsed
 	self._token += 1
 	local token = self._token
+	animate = animate and Motion.Enabled
 
 	local clip = self.Clip
-	clip.AutomaticSize = Enum.AutomaticSize.None
+	if clip.AutomaticSize ~= Enum.AutomaticSize.None then
+		-- Freeze at the height it is drawn at now. When a toggle interrupts a
+		-- running tween, the tween continues from where it is instead of
+		-- snapping to the full body height first.
+		clip.Size = UDim2.new(1, 0, 0, clip.AbsoluteSize.Y / self:_scale())
+		clip.AutomaticSize = Enum.AutomaticSize.None
+	end
+
 	if collapsed then
-		clip.Size = UDim2.new(1, 0, 0, self:_bodyHeight())
 		Motion.Apply(clip, { Size = UDim2.fromScale(1, 0) }, animate)
 	else
-		Motion.Apply(clip, { Size = UDim2.new(1, 0, 0, self:_bodyHeight()) }, animate)
 		local function release()
-			if self._token == token then
+			if self._token == token and not self.Collapsed then
 				clip.AutomaticSize = Enum.AutomaticSize.Y
 				clip.Size = UDim2.fromScale(1, 0)
 			end
 		end
-		if animate then
-			task.delay(Theme.Motion.Duration, release)
+		local height = self:_bodyHeight()
+		if animate and height > 0 then
+			Motion.Apply(clip, { Size = UDim2.new(1, 0, 0, height) }, true)
+			Motion.Delay(Theme.Motion.Duration, release)
 		else
+			Motion.Apply(clip, { Size = UDim2.new(1, 0, 0, height) }, false)
 			release()
 		end
 	end
@@ -177,6 +205,58 @@ function Group:SetCollapsed(collapsed, animate, silent)
 	if config then
 		config:QueueAutosave()
 	end
+end
+
+-- Search highlight: the card lifts to Theme.Colors.Flash and settles back, and
+-- the matched element row gets a soft rounded wash behind it.
+function Group:Flash(element)
+	local colors, sizes, motion = Theme.Colors, Theme.Sizes, Theme.Motion
+	self._flash += 1
+	local token = self._flash
+	local rise = 0.15
+
+	Motion.Apply(self.Frame, { BackgroundColor3 = colors.Flash }, true, rise, Enum.EasingStyle.Quad)
+
+	if self._wash then
+		self._wash:Destroy()
+		self._wash = nil
+	end
+	local row = element and (element.Header or element.Frame)
+	if row and row.Parent then
+		local scale = self:_scale()
+		local inset = sizes.GroupPad / 2
+		local y = (row.AbsolutePosition.Y - self.Clip.AbsolutePosition.Y) / scale
+		local wash = Create.new("Frame", {
+			Name = "Flash",
+			Position = UDim2.fromOffset(inset, y - 2),
+			Size = UDim2.new(1, -inset * 2, 0, row.AbsoluteSize.Y / scale + 4),
+			BackgroundColor3 = colors.Flash,
+			BackgroundTransparency = 1,
+			ZIndex = 1,
+			Parent = self.Clip,
+			Create.new("UICorner", { CornerRadius = UDim.new(0, sizes.GroupRadius) }),
+		})
+		self._wash = wash
+		Motion.Apply(wash, { BackgroundTransparency = 0 }, true, rise, Enum.EasingStyle.Quad)
+	end
+
+	task.delay(rise, function()
+		if self._flash ~= token then
+			return
+		end
+		Motion.Apply(self.Frame, { BackgroundColor3 = colors.Group }, true, motion.FlashDuration, Enum.EasingStyle.Quad)
+		local wash = self._wash
+		if wash then
+			Motion.Apply(wash, { BackgroundTransparency = 1 }, true, motion.FlashDuration, Enum.EasingStyle.Quad)
+			-- A beat after the fade so the tween finishes before the frame goes.
+			task.delay(if Motion.Enabled then motion.FlashDuration + 0.1 else 0, function()
+				if self._wash == wash then
+					self._wash = nil
+				end
+				wash:Destroy()
+			end)
+		end
+	end)
 end
 
 function Group:Toggle()

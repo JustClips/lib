@@ -14,7 +14,16 @@ local windows = {}
 
 function UILib.new(options)
 	local window = Window.new(options, UILib)
-	table.insert(windows, window)
+	if not window.Destroyed then
+		table.insert(windows, window)
+		-- Drop closed windows so the list doesn't keep destroyed GUIs alive.
+		window:OnClose(function()
+			local index = table.find(windows, window)
+			if index then
+				table.remove(windows, index)
+			end
+		end)
+	end
 	return window
 end
 
@@ -31,7 +40,8 @@ function UILib.IsPremium()
 end
 
 function UILib:Destroy()
-	for _, window in windows do
+	-- Iterate a copy: each Destroy fires OnClose, which edits `windows`.
+	for _, window in table.clone(windows) do
 		window:Destroy()
 	end
 	table.clear(windows)
