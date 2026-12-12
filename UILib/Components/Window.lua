@@ -163,9 +163,21 @@ function Window.new(options, library)
 			TextColor3 = colors.Text,
 			Parent = self.PageHeader,
 		})
+		self.PageSlash = Create.new("TextLabel", {
+			Name = "PageSlash",
+			LayoutOrder = 2,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			FontFace = Theme.Fonts.PageDesc,
+			Text = "/",
+			TextSize = Theme.TextSizes.Page,
+			TextColor3 = colors.SectionLabel,
+			Visible = false,
+			Parent = self.PageHeader,
+		})
 		self.PageDescription = Create.new("TextLabel", {
 			Name = "PageDescription",
-			LayoutOrder = 2,
+			LayoutOrder = 3,
 			Size = UDim2.fromScale(0, 1),
 			AutomaticSize = Enum.AutomaticSize.X,
 			FontFace = Theme.Fonts.PageDesc,
@@ -730,10 +742,13 @@ function Window:_paintPageHeader(page, animate)
 	self.PageTitle.Text = page.TitleText or page.Name
 	self.PageDescription.Text = description
 	self.PageDescription.Visible = description ~= ""
+	self.PageSlash.Visible = description ~= ""
 	if animate then
 		-- Quick fade so switching pages reads as a change, not a jump.
 		self.PageTitle.TextTransparency = 0.6
 		self.PageDescription.TextTransparency = 0.6
+		self.PageSlash.TextTransparency = 0.6
+		Motion.Apply(self.PageSlash, { TextTransparency = 0 }, true)
 		Motion.Apply(self.PageTitle, { TextTransparency = 0 }, true)
 		Motion.Apply(self.PageDescription, { TextTransparency = 0 }, true)
 	end
