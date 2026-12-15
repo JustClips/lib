@@ -12,11 +12,27 @@ Backend.BASE_URL = "https://getmonolith.cc"
 -- What Get Key copies: the Monolith Discord server.
 Backend.DISCORD_INVITE = "https://discord.gg/eUEKPEmuA"
 
+-- The content creator whose loader started this script, if any: their
+-- loader (the main loader plus their code) leaves the code here.
+function Backend.Creator()
+	local ok, code = pcall(function()
+		return getgenv and getgenv().MONOLITH_CREATOR
+	end)
+	if ok and type(code) == "string" and #code <= 32 and string.match(code, "^[%w_%-]+$") then
+		return code
+	end
+	return nil
+end
+
 function Backend.Urls(base)
 	base = string.gsub(Backend.Trim(base or Backend.BASE_URL), "/+$", "")
+	local creator = Backend.Creator()
 	return {
 		Verify = base .. "/api/v1/verify", -- POST {key, robloxId, robloxName, placeId, gameId, executor, hwid}
-		KeyLink = Backend.DISCORD_INVITE, -- Get Key copies the Discord invite (keys are given there and on /key)
+		-- Get Key copies the Discord invite (keys are given there and on /key);
+		-- players from a creator's loader get the creator's key link, so the
+		-- key they make counts for that creator.
+		KeyLink = if creator then base .. "/key?c=" .. creator else Backend.DISCORD_INVITE,
 		PremiumLink = base .. "/profile/purchase", -- buy Premium
 	}
 end
