@@ -9,8 +9,9 @@ local Backend = {}
 -- Monolith site. Change BASE_URL here (or pass ApiUrl to CreateWindow) when the
 -- site moves to its own domain; every link below follows it.
 Backend.BASE_URL = "https://getmonolith.cc"
--- What Get Key copies: the Monolith Discord server.
-Backend.DISCORD_INVITE = "https://discord.gg/eUEKPEmuA"
+-- What Get Key copies: the Monolith Discord server. Forced everywhere: it wins
+-- over a script's GetKeyLink / KeyLink option and over a creator's key link.
+Backend.DISCORD_INVITE = "https://discord.gg/aeyVZ7Ppww"
 
 -- The content creator whose loader started this script, if any: their
 -- loader (the main loader plus their code) leaves the code here.
@@ -29,10 +30,10 @@ function Backend.Urls(base)
 	local creator = Backend.Creator()
 	return {
 		Verify = base .. "/api/v1/verify", -- POST {key, robloxId, robloxName, placeId, gameId, executor, hwid}
-		-- Get Key copies the Discord invite (keys are given there and on /key);
-		-- players from a creator's loader get the creator's key link, so the
-		-- key they make counts for that creator.
-		KeyLink = if creator then base .. "/key?c=" .. creator else Backend.DISCORD_INVITE,
+		-- Get Key always copies the Discord invite (Dj, Dec 16: forced everywhere).
+		KeyLink = Backend.DISCORD_INVITE,
+		-- The creator's own key page, kept for scripts that want it.
+		CreatorKeyLink = if creator then base .. "/key?c=" .. creator else nil,
 		PremiumLink = base .. "/profile/purchase", -- buy Premium
 	}
 end

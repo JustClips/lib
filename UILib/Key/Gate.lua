@@ -88,7 +88,8 @@ function Gate.new(window, options, library)
 		FixedKey = fixedKey,
 		DeveloperKey = trim(first(options, "DeveloperKey", "DevKey")),
 		VerifyUrl = trim(first(options, "KeyVerifyUrl") or urls.Verify),
-		Link = trim(first(options, "GetKeyLink", "KeyLink") or urls.KeyLink),
+		-- Forced: GetKeyLink / KeyLink options are ignored, Get Key always copies the Discord invite.
+		Link = Backend.DISCORD_INVITE,
 		OnGetKey = options.OnGetKey,
 		Folder = trim(options.KeyFolder or "UILib"),
 		Tag = trim(options.KeyStorageTag or (if remote then "monolith_key" else "key")),
