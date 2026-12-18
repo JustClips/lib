@@ -79,8 +79,9 @@ function Window.new(options, library)
 		Name = options.Title or "UILib",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
-		-- Above the game's own full-screen GUIs (scope overlays, fades).
-		DisplayOrder = 1000,
+		-- Above the game's own full-screen GUIs (scope overlays, fades), which
+		-- go up to 10000, for when it has to live in PlayerGui.
+		DisplayOrder = 1000000,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
 
@@ -329,9 +330,14 @@ function Window.new(options, library)
 	end
 
 	local parent = options.Parent or GuiParent()
-	local previous = parent:FindFirstChild(self.Gui.Name)
-	if previous and previous:GetAttribute("UILib") then
-		previous:Destroy()
+	-- Re-running a script replaces its old window, also one an older version of
+	-- the library left in PlayerGui.
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	for _, holder in { parent, playerGui } do
+		local previous = holder and holder:FindFirstChild(self.Gui.Name)
+		if previous and previous:GetAttribute("UILib") then
+			previous:Destroy()
+		end
 	end
 	self.Gui:SetAttribute("UILib", true)
 	self.Gui.Parent = parent

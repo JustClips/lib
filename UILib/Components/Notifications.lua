@@ -62,7 +62,7 @@ local function host()
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		ScreenInsets = Enum.ScreenInsets.None,
-		DisplayOrder = 1001,
+		DisplayOrder = 1000001,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
 	root = Create.new("Frame", {
