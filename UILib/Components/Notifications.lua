@@ -3,6 +3,7 @@ local Theme = import("Theme")
 local Motion = import("Motion")
 local Create = import("Util/Create")
 local Icons = import("Icons")
+local GuiParent = import("Util/GuiParent")
 
 -- Status colour is only ever used on the icon and the thin timer line; the card
 -- itself stays the same near-black for every kind.
@@ -61,7 +62,7 @@ local function host()
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		ScreenInsets = Enum.ScreenInsets.None,
-		DisplayOrder = 100,
+		DisplayOrder = 1001,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
 	root = Create.new("Frame", {
@@ -75,7 +76,7 @@ local function host()
 		-- collapses its gap too and the stack reflows without a final jump.
 		Create.List(Enum.FillDirection.Vertical, 0),
 	})
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui.Parent = GuiParent()
 	return root
 end
 

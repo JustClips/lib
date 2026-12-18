@@ -14,6 +14,7 @@ local Settings = import("Components/Settings")
 local Object = import("Util/Object")
 local Premium = import("Components/Premium")
 local Backend = import("Key/Backend")
+local GuiParent = import("Util/GuiParent")
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -78,6 +79,8 @@ function Window.new(options, library)
 		Name = options.Title or "UILib",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
+		-- Above the game's own full-screen GUIs (scope overlays, fades).
+		DisplayOrder = 1000,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
 
@@ -325,7 +328,7 @@ function Window.new(options, library)
 		self:_setPremium(nil)
 	end
 
-	local parent = options.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
+	local parent = options.Parent or GuiParent()
 	local previous = parent:FindFirstChild(self.Gui.Name)
 	if previous and previous:GetAttribute("UILib") then
 		previous:Destroy()
