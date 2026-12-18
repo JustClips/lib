@@ -330,15 +330,20 @@ function Window.new(options, library)
 	end
 
 	local parent = options.Parent or GuiParent()
-	-- Re-running a script replaces its old window, also one an older version of
-	-- the library left in PlayerGui.
-	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	for _, holder in { parent, playerGui } do
-		local previous = holder and holder:FindFirstChild(self.Gui.Name)
-		if previous and previous:GetAttribute("UILib") then
-			previous:Destroy()
-		end
+	-- Re-running a script replaces its old window, also one that a short-lived
+	-- version of the library put in gethui/CoreGui.
+	local previous = parent:FindFirstChild(self.Gui.Name)
+	if previous and previous:GetAttribute("UILib") then
+		previous:Destroy()
 	end
+	pcall(function()
+		for _, holder in { gethui and gethui(), game:GetService("CoreGui") } do
+			local stale = holder and holder ~= parent and holder:FindFirstChild(self.Gui.Name)
+			if stale and stale:GetAttribute("UILib") then
+				stale:Destroy()
+			end
+		end
+	end)
 	self.Gui:SetAttribute("UILib", true)
 	self.Gui.Parent = parent
 	self.Gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
