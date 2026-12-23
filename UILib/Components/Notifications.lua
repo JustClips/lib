@@ -77,6 +77,7 @@ local function host()
 		Create.List(Enum.FillDirection.Vertical, 0),
 	})
 	gui.Parent = GuiParent()
+	GuiParent.Guard(gui)
 	return root
 end
 

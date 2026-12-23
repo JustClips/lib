@@ -34,6 +34,10 @@ function Create.new(className, props)
 	local instance = Instance.new(className)
 	if instance:IsA("GuiObject") then
 		assign(instance, NO_BORDER)
+	elseif className == "UIScale" then
+		-- Marks the library's own scales, so GuiParent.Guard can tell them apart
+		-- from ones a game's button animator injects.
+		instance:SetAttribute("UILibOwn", true)
 	end
 	if DEFAULTS[className] then
 		assign(instance, DEFAULTS[className])

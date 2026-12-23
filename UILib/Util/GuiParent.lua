@@ -8,6 +8,41 @@
 
 local Players = game:GetService("Players")
 
-return function()
+local function parent()
 	return Players.LocalPlayer:WaitForChild("PlayerGui")
 end
+
+-- Some games run a button animator over every GuiButton in PlayerGui: it drops
+-- a UIScale into each (grow on hover, shrink on press) plus hover/click sounds.
+-- On the library's rows that shifts switches sideways and makes rows jump.
+-- Guard removes any UIScale the library didn't make and any Sound put inside a
+-- button, now and whenever one is added later.
+local function strip(instance)
+	local holder = instance.Parent
+	if not holder then
+		return
+	end
+	if instance:IsA("UIScale") and not instance:GetAttribute("UILibOwn") then
+		instance:Destroy()
+	elseif instance:IsA("Sound") and holder:IsA("GuiButton") then
+		instance:Destroy()
+	end
+end
+
+local function guard(gui)
+	for _, descendant in gui:GetDescendants() do
+		pcall(strip, descendant)
+	end
+	return gui.DescendantAdded:Connect(function(descendant)
+		-- Deferred: the animator may set the scale's parent and props in steps.
+		task.defer(function()
+			pcall(strip, descendant)
+		end)
+	end)
+end
+
+return setmetatable({ Guard = guard }, {
+	__call = function()
+		return parent()
+	end,
+})

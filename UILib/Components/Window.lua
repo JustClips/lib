@@ -346,6 +346,8 @@ function Window.new(options, library)
 	end)
 	self.Gui:SetAttribute("UILib", true)
 	self.Gui.Parent = parent
+	-- Undo game-wide button animators (injected UIScales / sounds) on our rows.
+	GuiParent.Guard(self.Gui)
 	self.Gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		self:_fit()
 	end)
